@@ -77,8 +77,26 @@ check_single_line_commit() {
   fi
 }
 
+# Rule: subagent briefs follow the plain-technical-English rules (sentence and
+# paragraph length, no idioms). Passive voice is not checked here: the passive
+# is allowed when nobody knows who acts, and a script cannot tell. Without
+# python3 the brief passes unchecked.
+check_subagent_brief() {
+  [[ "$tool_name" == "Agent" || "$tool_name" == "Task" ]] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  local prompt findings status=0
+  prompt="$(jq -r '.tool_input.prompt // empty' <<<"$input")"
+  [[ -n "$prompt" ]] || return 0
+  findings="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/style-check.py" text --errors-only <<<"$prompt" 2>/dev/null)" || status=$?
+  # Exit 1 means findings; any other failure is the checker's fault, not the brief's.
+  (( status == 1 )) || return 0
+  deny "the subagent brief breaks the plain-technical-English rules:
+${findings}" 'Split or rewrite those sentences and paragraphs. Put quoted material (the user'"'"'s words, plans, specs) in a blockquote or code block; the check skips those.'
+}
+
 run_checks() {
   check_single_line_commit
+  check_subagent_brief
   # Add further PreToolUse rules here.
 }
 

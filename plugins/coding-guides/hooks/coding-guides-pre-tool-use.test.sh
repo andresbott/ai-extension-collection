@@ -59,6 +59,20 @@ if command -v jq >/dev/null 2>&1; then
   block "spans multiple lines" "newline in single-quoted -m" $'git commit -m \'feat: x\n body\''
   block "spans multiple lines" "heredoc fed into -m"         $'git commit -m "$(cat <<EOF\nfeat: x\nbody\nEOF\n)"'
   block "spans multiple lines" "--message= with newline"     $'git commit --message="feat: x\n body"'
+
+  # --- subagent briefs: plain-technical-English rules ---------------------
+  if command -v python3 >/dev/null 2>&1; then
+    brief() { jq -n --arg t "$1" --arg p "$2" '{tool_name:$t,tool_input:{description:"d",prompt:$p}}'; }
+    long="This brief keeps going and going with many more words than any subagent wants to hold in its head at one time, which is the point."
+    check 0 - "brief: short sentences pass"          "$(brief Agent "Read the hook. Report what it blocks.")"
+    check 2 "sentence has 26 words" "brief: long sentence blocked" "$(brief Agent "$long")"
+    check 2 "blockquote" "brief: reason says how to fix" "$(brief Agent "$long")"
+    check 2 'idiom "under the hood"' "brief: idiom blocked (Task tool)" "$(brief Task "Look under the hood of the hook.")"
+    check 0 - "brief: passive voice not blocked"     "$(brief Agent "The commit is blocked by the hook.")"
+    check 0 - "brief: quoted user words pass"        "$(brief Agent $'The user asked:\n> '"$long"$'\n\nRead the hook.')"
+  else
+    skip "subagent brief rules" "python3 not installed"
+  fi
 else
   skip "jq-backed rules" "jq not installed"
 fi
