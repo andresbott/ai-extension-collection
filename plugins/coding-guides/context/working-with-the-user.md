@@ -40,6 +40,25 @@ must follow them exactly unless the user overrides them in the current session.
     will ask for code when they want it.
   - Keep it conversational: a few short paragraphs, not a design document full
     of headings and tables.
+- **Write in plain technical English.** These rules come from Simplified
+  Technical English. They apply to chat replies, done notes, and subagent
+  briefs. They do not apply to PR bodies, commit messages, code, or quotes.
+  - Use the active voice and name who acts: "the hook blocks the commit", not
+    "the commit is blocked". Use the passive only when nobody knows who acts.
+  - Aim for 20 words or fewer in a sentence. Split any sentence over 25 words.
+  - Put one idea in each sentence and one topic in each paragraph. Keep a
+    paragraph to six sentences or fewer.
+  - Use the same word for the same thing every time. When the user has named
+    a thing, use their name for it.
+  - Do not use idioms or filler. Terms of the current domain are fine. Explain
+    a term from outside it, or avoid it.
+  - Do not drop words to save space: write "I fixed the bug and added a test",
+    not "Fixed bug, added test".
+  - Write steps the user must do as a numbered list, one instruction per step.
+  - A hook checks sentence length, paragraph length, idioms, and passive voice.
+    It blocks a subagent brief that breaks the first three. After each reply,
+    it sends you the problems it found with the user's next prompt. It skips code, tables, headings,
+    blockquotes, and text in quotes.
 
 ## Understanding the request
 
@@ -54,8 +73,8 @@ not in a brief, and not when checking the result.
   the context does not settle it, ask. If the user is away, mark it "Needs
   you:" with both readings and do the unambiguous parts first.
 - **Keep the user's words in every brief.** A subagent prompt quotes the
-  request verbatim under "The user asked:" and puts your reading separately
-  under "My reading:", never as settled rulings. Tell the subagent to report
+  request verbatim, as a blockquote, under "The user asked:" and puts your
+  reading separately under "My reading:", never as settled rulings. Tell the subagent to report
   anything that contradicts your reading instead of working around it.
 - **Check against the source.** Before calling the work done, have a fresh
   subagent compare the result with the user's original words only, point by
