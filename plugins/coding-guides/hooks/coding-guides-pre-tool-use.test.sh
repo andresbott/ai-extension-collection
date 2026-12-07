@@ -73,6 +73,26 @@ if command -v jq >/dev/null 2>&1; then
   else
     skip "subagent brief rules" "python3 not installed"
   fi
+
+  # --- Copilot only: code-writing guides prepended to subagent prompts -----
+  # inject <desc> <want: guides|none> <agent_type> <prompt> [COPILOT_PLUGIN_ROOT]
+  inject() {
+    local desc="$1" want="$2" out got
+    out="$(COPILOT_PLUGIN_ROOT="${5-x}" "$bash_bin" "$hook" \
+      <<<"$(jq -n --arg a "$3" --arg p "$4" '{tool_name:"Agent",tool_input:{description:"d",agent_type:$a,prompt:$p}}')" 2>/dev/null)"
+    got="$(jq -r '.hookSpecificOutput.updatedInput.prompt // empty' <<<"${out:-null}")"
+    if [[ "$want" == none && -z "$out" ]] ||
+       [[ "$want" == guides && "$got" == "<coding-guides>"*"# Coding Guides — tools and git"*"# Coding Guides — code structure"*"</coding-guides>"*"$4" ]]; then
+      printf 'PASS  %s\n' "$desc"; pass=$((pass+1))
+    else
+      printf 'FAIL  %s\n        got: %.200s\n' "$desc" "$out"; fail=$((fail+1))
+    fi
+  }
+  inject "copilot: guides prepended for general-purpose" guides general-purpose "Read the hook."
+  inject "copilot: explore gets no guides"               none   explore         "Read the hook."
+  inject "copilot: factory:pr-writer gets no guides"     none   factory:pr-writer "Read the hook."
+  inject "copilot: already-injected prompt left alone"   none   general-purpose $'<coding-guides>\nx\n</coding-guides>\n\nRead the hook.'
+  inject "claude code: prompt left alone"                none   general-purpose "Read the hook." ""
 else
   skip "jq-backed rules" "jq not installed"
 fi
