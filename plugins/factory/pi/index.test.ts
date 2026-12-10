@@ -91,8 +91,6 @@ test("registers the factory commands", () => {
   assert.deepEqual([...commands.keys()], [
     "factory:auto-deliver",
     "factory:auto-improve",
-    "factory:next-iteration",
-    "factory:qualify-sprint",
     "factory:review-branch",
     "factory:review-pr",
     "factory:new-branch",
@@ -103,7 +101,7 @@ test("registers the factory commands", () => {
 
 test("a prompt command sends its command file with the plugin root and arguments filled in", async () => {
   const pi = load(tmpdir(), "");
-  await pi.run("factory:next-iteration", "-f other.json");
+  await pi.run("factory:auto-deliver", "-f other.json");
   assert.equal(pi.userMessages.length, 1);
   const root = dirname(dirname(fileURLToPath(import.meta.url)));
   assert.ok(pi.userMessages[0].includes(`${root}/references/delivery-engine.md`), "engine path resolved");
