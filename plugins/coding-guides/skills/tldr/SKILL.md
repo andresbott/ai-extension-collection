@@ -20,9 +20,15 @@ how it works inside or how it was done.
 
 **TL;DR:** one sentence with the answer or the outcome.
 
-- At most five bullets, each one fact on one line.
+- Up to 10 bullets, each one fact on one line.
 - Put what matters most to the reader first: results, impact, risks, and
   anything still open.
+- Give each item its own bullet and say what it is. Do not fold several items
+  into a count: "Two large changes are left" tells the reader nothing. Write
+  one bullet for each: "Left for you: keep a record of which data upgrades
+  already ran."
+- If there are more than 10 items, list the 10 that matter most and end with
+  how many you left out: "…and 3 smaller ones".
 
 **Example:** one or two lines that make the main point concrete: a real
 situation the reader would recognize ("upload a 2 GB video and you now get a
@@ -32,7 +38,9 @@ is abstract. Leave it out only when no example makes things clearer.
 **Next:** what the reader needs to decide or do. Leave it out when nothing is
 pending.
 
-Keep the whole reply under about 120 words.
+Keep the whole reply under about 200 words. When the user asks for several
+lists (what got done, what is still open), put each list under a plain
+heading; the limit of 10 bullets then applies to each list.
 
 ## Plain-language rules
 
