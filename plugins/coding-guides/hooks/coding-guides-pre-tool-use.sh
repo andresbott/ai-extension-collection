@@ -5,6 +5,9 @@
 # stdin; `exit 2` blocks the call and returns the reason to the agent so it
 # retries correctly.
 #
+# Under Copilot CLI it also prepends the code-writing guides to subagent
+# prompts (see inject_subagent_guides).
+#
 # Add new rules as check_* functions and call them from run_checks().
 # Portable across GNU, BSD/macOS and BusyBox: matching uses bash's built-in
 # [[ =~ ]] (POSIX ERE) and `grep -oE`, with no GNU-only flags. Needs jq to parse
@@ -100,5 +103,35 @@ run_checks() {
   # Add further PreToolUse rules here.
 }
 
+# Copilot CLI only: prepend the code-writing guides to a subagent's prompt.
+# Copilot runs the SubagentStart hook but ignores its additionalContext, and
+# gives subagents no plugin rules, so the prompt is the only way in. Claude Code
+# subagents get the same guides from SubagentStart, so Claude is left alone.
+# Copilot sets COPILOT_PLUGIN_ROOT for plugin hooks; Claude Code never does.
+# Same guides as SubagentStart in hooks.json; the same kinds of agents are
+# skipped (Copilot's read-only explore and research, and factory's pr-writer).
+SUBAGENT_GUIDES=(tools-and-git.md code-structure.md)
+GUIDES_MARKER='<coding-guides>'
+
+inject_subagent_guides() {
+  [[ -n "${COPILOT_PLUGIN_ROOT:-}" ]] || return 0
+  [[ "$tool_name" == "Agent" || "$tool_name" == "Task" ]] || return 0
+  case "$(jq -r '.tool_input.agent_type // empty' <<<"$input")" in
+    explore | Explore | research | factory:pr-writer) return 0 ;;
+  esac
+  local prompt context_dir guides="" f
+  prompt="$(jq -r '.tool_input.prompt // empty' <<<"$input")"
+  [[ -n "$prompt" && "$prompt" != "$GUIDES_MARKER"* ]] || return 0
+  context_dir="$(dirname "${BASH_SOURCE[0]}")/../context"
+  for f in "${SUBAGENT_GUIDES[@]}"; do
+    guides+="$(cat "${context_dir}/${f}")"$'\n\n'
+  done
+  jq --arg guides "$guides" --arg marker "$GUIDES_MARKER" '{hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      updatedInput: (.tool_input + {prompt: ($marker + "\nThe user'"'"'s standing coding guides. Follow them throughout this task.\n\n" + $guides + "</coding-guides>\n\n" + .tool_input.prompt)})
+    }}' <<<"$input"
+}
+
 run_checks
+inject_subagent_guides
 exit 0

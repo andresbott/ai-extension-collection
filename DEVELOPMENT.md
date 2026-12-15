@@ -105,6 +105,34 @@ in one plugin that the others import from:
 - Only pi adapters may import a lib. Claude Code installs each plugin
   directory on its own, so Claude-side files cannot reach `libs/`.
 
+## Load coding guides in Copilot CLI
+
+Copilot CLI runs the `coding-guides` SessionStart and SubagentStart hooks but
+ignores the context they return. It loads the plugin's `rules/*.mdc` files
+instead: each is marked `alwaysApply: true`, so Copilot treats it as a standing
+instruction in every main session.
+
+Copilot subagents do not get plugin rules. Instead, the PreToolUse hook
+(`coding-guides-pre-tool-use.sh`) prepends the code-writing guides to each
+subagent prompt, in a `<coding-guides>` block. It does this only when
+`COPILOT_PLUGIN_ROOT` is set, because Claude Code subagents already get the
+guides from SubagentStart. It skips the read-only `explore` and `research`
+agents and `factory:pr-writer`. Copilot runs plugin hooks only in a trusted
+folder, so test hooks from inside the repository.
+
+- `context/*.md` stays the only source. Never edit `rules/` by hand.
+- After changing a file in `context/`, regenerate the rules in the same commit:
+
+  ```sh
+  bash plugins/coding-guides/scripts/build-rules.sh
+  ```
+
+- `npm test` runs `build-rules.sh --check` and fails if `rules/` is out of date.
+- Check a local copy with
+  `COPILOT_PLUGIN_DIR_ONLY=true copilot --plugin-dir ./plugins/coding-guides`
+  and ask the model which guide headings it has. Plugin rules do not appear in
+  `copilot instruction list` or `/instructions`.
+
 ## Develop locally
 
 Load a plugin directly while iterating:
