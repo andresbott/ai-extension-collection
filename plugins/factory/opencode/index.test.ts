@@ -131,10 +131,10 @@ async function load(cwd: string, reply = "", choice?: string, available: Model[]
 }
 
 /**
- * Ship a change that is rated complex, so pr-writer runs. `breakSession` may
- * replace calls on the fake session before the run.
+ * Ship a change that is rated complex, so pr-writer runs. `breakCtx` may
+ * replace calls on the fake context before the run.
  */
-async function shipComplex(breakSession: (session: any) => void = () => {}) {
+async function shipComplex(breakCtx: (ctx: any) => void = () => {}) {
   const { repo } = fixture(true);
   writeFileSync(join(repo, "README.md"), "base\nchange\n");
   const reply = ["=== branch", "feat/oc-expert", "=== title", "Add a change", "=== subject", "feat: add a change", "=== body", "## Summary", "Why."].join("\n");
@@ -143,7 +143,7 @@ async function shipComplex(breakSession: (session: any) => void = () => {}) {
     { providerID: "fake", id: "claude-haiku-4.5" },
   ];
   const oc = await load(repo, reply, undefined, available);
-  breakSession(oc.ctx.session);
+  breakCtx(oc.ctx);
   process.env.FACTORY_CMD_COMPLEX_LINES = "0"; // rate every change complex
   try {
     await oc.run("factory:ship", "no tag");
@@ -259,8 +259,8 @@ test("a complex change runs pr-writer in its own session on the session's model"
 });
 
 test("a pr-writer session that cannot be created leaves the PR texts to the cheap writer", async () => {
-  const { oc } = await shipComplex((session) => {
-    session.create = async () => {
+  const { oc } = await shipComplex((ctx) => {
+    ctx.session.create = async () => {
       throw new Error("bad agent");
     };
   });
@@ -285,10 +285,34 @@ test("an unknown FACTORY_EXPERT_MODEL stops the ship with an error that names it
   assert.deepEqual(oc.removed, [], "no session to remove");
 });
 
+test("a model list that fails for FACTORY_EXPERT_MODEL leaves the PR texts to the cheap writer and starts no pr-writer", async () => {
+  process.env.FACTORY_EXPERT_MODEL = "fake/model";
+  let shipped;
+  try {
+    shipped = await shipComplex((ctx) => {
+      const list = ctx.model.list;
+      let calls = 0;
+      // Only the expert's lookup fails; the cheap writer lists the models again.
+      ctx.model.list = async () => {
+        if (++calls === 1) throw new Error("provider error");
+        return list();
+      };
+    });
+  } finally {
+    delete process.env.FACTORY_EXPERT_MODEL;
+  }
+  const { oc } = shipped;
+  assert.equal(oc.children.length, 0, "no pr-writer session");
+  assert.match(oc.reports[0].text, /SHIPPED pr=#7 /);
+  assert.match(oc.reports[0].text, /The expert writer saved no draft/);
+  assert.deepEqual([...new Set(oc.models)], ["fake/claude-haiku-4.5"], "the fallback texts on the cheap model");
+  assert.deepEqual(oc.removed, [], "no session to remove");
+});
+
 test("a pr-writer brief that fails leaves the PR texts to the cheap writer and removes the session", async () => {
-  const { oc } = await shipComplex((session) => {
-    const prompt = session.prompt;
-    session.prompt = async (input: { sessionID: string }) => {
+  const { oc } = await shipComplex((ctx) => {
+    const prompt = ctx.session.prompt;
+    ctx.session.prompt = async (input: { sessionID: string }) => {
       if (input.sessionID.startsWith("child-")) throw new Error("provider error");
       return prompt(input);
     };
