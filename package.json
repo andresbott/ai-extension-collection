@@ -1,6 +1,6 @@
 {
   "name": "ai-extension-collection",
-  "version": "0.24.2",
+  "version": "0.24.3",
   "private": true,
   "description": "Pi package for the ai-extension-collection plugins that ship a pi adapter, pi-only extension, pi agents (plugins/<name>/pi/), or Agent Skills (plugins/<name>/skills/).",
   "type": "module",
@@ -42,6 +42,7 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "^1.4.0",
     "@earendil-works/pi-tui": "^1.4.0",
+    "@opencode/plugin": "^2.5.1",
     "@types/node": "^24.0.0",
     "typescript": "~5.9.3"
   }

@@ -1,6 +1,6 @@
 {
   "name": "opencode-go-idioms",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "The go-idioms plugin from ai-extension-collection, packaged for OpenCode.",
   "type": "module",

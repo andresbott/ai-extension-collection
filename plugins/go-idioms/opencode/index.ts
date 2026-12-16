@@ -3,6 +3,8 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { Plugin } from "@opencode/plugin";
+
 import { loadSkills } from "./skills.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -20,4 +22,4 @@ export default {
       for (const skill of skills) if (!editor.get(skill.id)) editor.add(skill);
     });
   },
-};
+} satisfies Plugin.Plugin;

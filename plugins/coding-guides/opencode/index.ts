@@ -12,6 +12,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { Plugin } from "@opencode/plugin";
+
 import { loadSkills } from "./skills.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -107,7 +109,8 @@ function guides(subagent: boolean, agent: string): string {
   return (subagent ? SUBAGENT_GUIDES : GUIDES).map((name) => readFileSync(join(ROOT, "context", name), "utf8")).join("\n");
 }
 
-type Prompt = { text: string; skills?: { id: string }[] };
+type Prompt = { text: string; skills?: readonly { id: string }[] };
+type Delivery = "steer" | "queue";
 
 /** The parts of OpenCode's plugin context this plugin uses. */
 type Context = {
@@ -124,7 +127,7 @@ type Context = {
       }) => Promise<void>,
     ): Promise<unknown>;
     get(input: { sessionID: string }): Promise<{ parentID?: string }>;
-    prompt(input: Prompt & { sessionID: string; delivery: unknown }): Promise<unknown>;
+    prompt(input: Prompt & { sessionID: string; delivery: Delivery }): Promise<unknown>;
   };
   skill: { transform(fn: (editor: { get(id: string): unknown; add(skill: unknown): void }) => void): Promise<unknown> };
   command: {
@@ -133,7 +136,7 @@ type Context = {
         add(command: {
           name: string;
           description?: string;
-          execute(input: { sessionID: string; prompt: Prompt; delivery: unknown }): Promise<void>;
+          execute(input: { sessionID: string; prompt: Prompt; delivery: Delivery }): Promise<void>;
         }): void;
       }) => void,
     ): Promise<unknown>;
@@ -216,4 +219,4 @@ export default {
       if (reason) throw new Error(reason);
     });
   },
-};
+} satisfies Plugin.Plugin;

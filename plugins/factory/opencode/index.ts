@@ -19,6 +19,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { Plugin } from "@opencode/plugin";
+
 import { newBranch, ship, type Deps, type Script, type ScriptResult } from "../pi/flow.ts";
 import { WRITE_SYSTEM_PROMPT, expandCommand, expertTimeoutMs, frontmatterField, parseTexts } from "../pi/protocol.ts";
 import { type AgentEditor, addAgents, loadAgents } from "./agents.ts";
@@ -55,25 +57,23 @@ const COMMANDS: [name: string, description: string, flow: Flow][] = [
 ];
 
 type Prompt = { text: string };
-type Invocation = { sessionID: string; prompt: Prompt; delivery: unknown };
+type Delivery = "steer" | "queue";
+type Invocation = { sessionID: string; prompt: Prompt; delivery: Delivery };
+type FormField = { key: string; type: "string"; title: string; required: boolean; options: { value: string; label: string }[] };
 type FormState = { status: "pending" } | { status: "answered"; answer: Record<string, unknown> } | { status: "cancelled" };
 
 /** The parts of OpenCode's plugin context this plugin uses. */
 type Context = {
   session: {
     get(input: { sessionID: string }): Promise<{ model?: ModelRef; location: { directory: string } }>;
-    prompt(input: Prompt & { sessionID: string; delivery?: unknown }): Promise<unknown>;
+    prompt(input: Prompt & { sessionID: string; delivery?: Delivery }): Promise<unknown>;
     synthetic(input: { sessionID: string; text: string; description?: string; resume?: boolean }): Promise<unknown>;
     create(input: { agent: string; title: string; location: { directory: string }; model?: ModelRef }): Promise<{ id: string }>;
     remove(input: { sessionID: string }): Promise<unknown>;
     wait(input: { sessionID: string }): Promise<unknown>;
     interrupt(input: { sessionID: string }): Promise<unknown>;
     form: {
-      create(input: {
-        sessionID: string;
-        title: string;
-        fields: { key: string; type: "string"; title: string; required: boolean; options: { value: string; label: string }[] }[];
-      }): Promise<{ id: string }>;
+      create(input: { sessionID: string; title: string; fields: readonly [FormField, ...FormField[]] }): Promise<{ id: string }>;
       get(input: { sessionID: string; formID: string }): Promise<{ state: FormState }>;
     };
   };
@@ -143,7 +143,7 @@ export default {
       }
     });
   },
-};
+} satisfies Plugin.Plugin;
 
 async function makeDeps(ctx: Context, sessionID: string): Promise<Deps> {
   const session = await ctx.session.get({ sessionID });
