@@ -104,8 +104,7 @@ function previousReply(messages: Message[]): string {
 }
 
 /** The guide text for one session; read on each call so edits apply without a restart. */
-function guides(subagent: boolean, agent: string): string {
-  if (SKIPPED_AGENTS.includes(agent)) return "";
+function guides(subagent: boolean): string {
   return (subagent ? SUBAGENT_GUIDES : GUIDES).map((name) => readFileSync(join(ROOT, "context", name), "utf8")).join("\n");
 }
 
@@ -198,12 +197,15 @@ export default {
     });
 
     // Runs before every model call and changes only that call, not the history.
+    // A skipped agent's call adds nothing and leaves the style check for the
+    // session's next call.
     await ctx.session.hook("context", async (event) => {
+      if (SKIPPED_AGENTS.includes(event.agent)) return;
       const sub = await isSubagent(event.sessionID);
       if (checkNext.delete(event.sessionID) && !sub) {
         findings.set(event.sessionID, await checkStyle(previousReply(event.messages)));
       }
-      let text = guides(sub, event.agent);
+      let text = guides(sub);
       const found = findings.get(event.sessionID) ?? [];
       if (found.length > 0) {
         text +=

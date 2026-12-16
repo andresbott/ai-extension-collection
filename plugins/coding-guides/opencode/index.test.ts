@@ -231,6 +231,13 @@ test("hands the previous reply's style problems to the next turn", { skip: !HAS_
   assert.equal(await context("root", "build", [...HISTORY, { role: "assistant", content: [text("ok")] }], loaded), first);
 });
 
+test("a skipped agent gets no notice and leaves the check for the next call", { skip: !HAS_TOOLS && "python3 missing" }, async () => {
+  const loaded = await load();
+  await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next question" } });
+  assert.equal(await context("root", "pr-writer", HISTORY, loaded), "");
+  assert.match(await context("root", "build", HISTORY, loaded), NOTICE);
+});
+
 test("adds no notice when the previous reply is clean", { skip: !HAS_TOOLS && "python3 missing" }, async () => {
   const loaded = await load();
   await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next" } });
