@@ -230,25 +230,27 @@ async function select(ctx: Context, sessionID: string, title: string, options: s
  */
 async function runExpert(ctx: Context, cwd: string, base: string, sessionModel?: ModelRef): Promise<boolean> {
   const spec = process.env.FACTORY_EXPERT_MODEL?.trim();
-  const model = spec ? findModel(await ctx.model.list().then((r) => r.data), spec) : sessionModel;
-  const child = await ctx.session.create({
-    agent: PR_WRITER,
-    title: "factory: write the pull request",
-    location: { directory: cwd },
-    ...(model ? { model } : {}),
-  });
-  await ctx.session.prompt({ sessionID: child.id, text: `Base: ${base}. Draft command: ${join(SCRIPTS, "ship.sh")} draft` });
+  let child: { id: string } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), EXPERT_TIMEOUT_MS)));
   try {
-    if ((await Promise.race([ctx.session.wait({ sessionID: child.id }), timeout])) === "timeout") {
-      await ctx.session.interrupt({ sessionID: child.id }).catch(() => {});
+    const model = spec ? findModel(await ctx.model.list().then((r) => r.data), spec) : sessionModel;
+    child = await ctx.session.create({
+      agent: PR_WRITER,
+      title: "factory: write the pull request",
+      location: { directory: cwd },
+      ...(model ? { model } : {}),
+    });
+    const sessionID = child.id;
+    await ctx.session.prompt({ sessionID, text: `Base: ${base}. Draft command: ${join(SCRIPTS, "ship.sh")} draft` });
+    const timeout = new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), EXPERT_TIMEOUT_MS)));
+    if ((await Promise.race([ctx.session.wait({ sessionID }), timeout])) === "timeout") {
+      await ctx.session.interrupt({ sessionID }).catch(() => {});
     }
   } catch {
     // A failed child saves no draft; the cheap writer takes over.
   } finally {
     clearTimeout(timer);
-    await ctx.session.remove({ sessionID: child.id }).catch(() => {});
+    if (child) await ctx.session.remove({ sessionID: child.id }).catch(() => {});
   }
   return draftSaved(cwd);
 }

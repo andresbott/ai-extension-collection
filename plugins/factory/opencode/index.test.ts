@@ -127,7 +127,30 @@ async function load(cwd: string, reply = "", choice?: string, available: Model[]
   await plugin.setup(ctx as any);
   const run = (name: string, text = "") =>
     commands.get(name)!.execute({ sessionID: "s1", prompt: { text }, delivery: "queue" });
-  return { commands, skills, agents, prompts, reports, generated, models, children, forms, removed, run };
+  return { ctx, commands, skills, agents, prompts, reports, generated, models, children, forms, removed, run };
+}
+
+/**
+ * Ship a change that is rated complex, so pr-writer runs. `breakSession` may
+ * replace calls on the fake session before the run.
+ */
+async function shipComplex(breakSession: (session: any) => void = () => {}) {
+  const { repo } = fixture(true);
+  writeFileSync(join(repo, "README.md"), "base\nchange\n");
+  const reply = ["=== branch", "feat/oc-expert", "=== title", "Add a change", "=== subject", "feat: add a change", "=== body", "## Summary", "Why."].join("\n");
+  const available = [
+    { providerID: "fake", id: "model" },
+    { providerID: "fake", id: "claude-haiku-4.5" },
+  ];
+  const oc = await load(repo, reply, undefined, available);
+  breakSession(oc.ctx.session);
+  process.env.FACTORY_CMD_COMPLEX_LINES = "0"; // rate every change complex
+  try {
+    await oc.run("factory:ship", "no tag");
+  } finally {
+    delete process.env.FACTORY_CMD_COMPLEX_LINES;
+  }
+  return { oc, repo };
 }
 
 test("has a stable plugin id", () => {
@@ -219,20 +242,7 @@ test("FACTORY_CHEAP_MODEL overrides the cheap pick", async () => {
 });
 
 test("a complex change runs pr-writer in its own session on the session's model", async () => {
-  const { repo } = fixture(true);
-  writeFileSync(join(repo, "README.md"), "base\nchange\n");
-  const reply = ["=== branch", "feat/oc-expert", "=== title", "Add a change", "=== subject", "feat: add a change", "=== body", "## Summary", "Why."].join("\n");
-  const available = [
-    { providerID: "fake", id: "model" },
-    { providerID: "fake", id: "claude-haiku-4.5" },
-  ];
-  const oc = await load(repo, reply, undefined, available);
-  process.env.FACTORY_CMD_COMPLEX_LINES = "0"; // rate every change complex
-  try {
-    await oc.run("factory:ship", "no tag");
-  } finally {
-    delete process.env.FACTORY_CMD_COMPLEX_LINES;
-  }
+  const { oc, repo } = await shipComplex();
   assert.equal(oc.children.length, 1);
   const child = oc.children[0];
   // No parent: a child's last reply would start a model turn in the user's session.
@@ -245,6 +255,33 @@ test("a complex change runs pr-writer in its own session on the session's model"
   assert.deepEqual([...new Set(oc.models)], ["fake/claude-haiku-4.5"], "the fallback texts on the cheap model");
   assert.match(oc.reports[0].text, /SHIPPED pr=#7 /);
   assert.match(oc.reports[0].text, /The expert writer saved no draft/);
+  assert.deepEqual(oc.removed, ["child-1"], "the writer's session is removed afterwards");
+});
+
+test("a pr-writer session that cannot be created leaves the PR texts to the cheap writer", async () => {
+  const { oc } = await shipComplex((session) => {
+    session.create = async () => {
+      throw new Error("bad agent");
+    };
+  });
+  assert.match(oc.reports[0].text, /SHIPPED pr=#7 /);
+  assert.match(oc.reports[0].text, /The expert writer saved no draft/);
+  assert.deepEqual([...new Set(oc.models)], ["fake/claude-haiku-4.5"], "the fallback texts on the cheap model");
+  assert.deepEqual(oc.removed, [], "no session to remove");
+});
+
+test("a pr-writer brief that fails leaves the PR texts to the cheap writer and removes the session", async () => {
+  const { oc } = await shipComplex((session) => {
+    const prompt = session.prompt;
+    session.prompt = async (input: { sessionID: string }) => {
+      if (input.sessionID.startsWith("child-")) throw new Error("provider error");
+      return prompt(input);
+    };
+  });
+  assert.equal(oc.children.length, 1);
+  assert.match(oc.reports[0].text, /SHIPPED pr=#7 /);
+  assert.match(oc.reports[0].text, /The expert writer saved no draft/);
+  assert.deepEqual([...new Set(oc.models)], ["fake/claude-haiku-4.5"], "the fallback texts on the cheap model");
   assert.deepEqual(oc.removed, ["child-1"], "the writer's session is removed afterwards");
 });
 
