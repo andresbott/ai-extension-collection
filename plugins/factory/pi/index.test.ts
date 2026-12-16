@@ -2,10 +2,10 @@
 // real scripts against throwaway Git fixtures with the shared fake gh.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import factory from "./index.ts";
@@ -17,13 +17,25 @@ for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_E
   delete process.env[name];
 }
 
+// Every temp folder the tests make, removed once they have all run.
+const tempRoots: string[] = [];
+after(() => {
+  for (const root of tempRoots) rmSync(root, { recursive: true, force: true });
+});
+
+function tempDir(prefix: string) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  tempRoots.push(root);
+  return root;
+}
+
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 }
 
 /** A repo on main with one commit; with a remote, a bare origin and the fake gh on PATH. */
 function fixture(withRemote: boolean) {
-  const root = mkdtempSync(join(tmpdir(), "factory-pi-"));
+  const root = tempDir("factory-pi-");
   const repo = join(root, "repo");
   mkdirSync(repo);
   git(repo, "init", "-q", "-b", "main");
@@ -153,7 +165,7 @@ test("a complex change runs the expert on the session's model; simple texts stay
   const { repo } = fixture(true);
   writeFileSync(join(repo, "README.md"), "base\nchange\n");
   // A fake `pi` that records its arguments and saves no draft, so the cheap writer takes over.
-  const bin = mkdtempSync(join(tmpdir(), "factory-fake-pi-"));
+  const bin = tempDir("factory-fake-pi-");
   const fakePi = join(bin, "pi");
   const argsFile = join(bin, "args");
   writeFileSync(fakePi, `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${argsFile}"\n`);
@@ -183,7 +195,7 @@ test("a fractional FACTORY_EXPERT_TIMEOUT still runs the expert and ships", asyn
   const { repo } = fixture(true);
   writeFileSync(join(repo, "README.md"), "base\nchange\n");
   // A fake `pi` that records that it ran and saves no draft, so the cheap writer takes over.
-  const bin = mkdtempSync(join(tmpdir(), "factory-fake-pi-"));
+  const bin = tempDir("factory-fake-pi-");
   const fakePi = join(bin, "pi");
   const ranFile = join(bin, "ran");
   writeFileSync(fakePi, `#!/usr/bin/env bash\ntouch "${ranFile}"\n`);
@@ -208,12 +220,11 @@ test("a fractional FACTORY_EXPERT_TIMEOUT still runs the expert and ships", asyn
 test("an expert that outlives FACTORY_EXPERT_TIMEOUT is killed and the cheap writer takes over", { timeout: 20_000 }, async () => {
   const { repo } = fixture(true);
   writeFileSync(join(repo, "README.md"), "base\nchange\n");
-  // A fake `pi` that would take 30 s and saves no draft.
-  const bin = mkdtempSync(join(tmpdir(), "factory-fake-pi-"));
+  // A fake `pi` that would take 30 s and saves no draft; exec lets the kill stop the sleep.
+  const bin = tempDir("factory-fake-pi-");
   const fakePi = join(bin, "pi");
   const startedFile = join(bin, "started");
-  const finishedFile = join(bin, "finished");
-  writeFileSync(fakePi, `#!/usr/bin/env bash\ntouch "${startedFile}"\nsleep 30\ntouch "${finishedFile}"\n`);
+  writeFileSync(fakePi, `#!/usr/bin/env bash\ntouch "${startedFile}"\nexec sleep 30\n`);
   execFileSync("chmod", ["+x", fakePi]);
   const reply = ["=== branch", "feat/pi-expert", "=== title", "Add a change", "=== subject", "feat: add a change", "=== body", "## Summary", "Why."].join("\n");
   const pi = load(repo, reply);
@@ -230,7 +241,6 @@ test("an expert that outlives FACTORY_EXPERT_TIMEOUT is killed and the cheap wri
   }
   const elapsed = Date.now() - start;
   assert.ok(existsSync(startedFile), "the expert started");
-  assert.ok(!existsSync(finishedFile), "the expert was killed before it finished");
   assert.ok(elapsed < 15_000, `the ship took ${elapsed} ms`);
   assert.match(pi.messages[0], /SHIPPED pr=#7 /);
   assert.match(pi.messages[0], /The expert writer saved no draft/);
