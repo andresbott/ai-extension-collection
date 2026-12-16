@@ -20,8 +20,11 @@ const STYLE_CHECK = join(ROOT, "hooks", "style-check.py");
 /** The guides in reading order. A subagent gets only the ones about writing code. */
 const GUIDES = ["working-with-the-user.md", "tools-and-git.md", "pull-requests.md", "code-structure.md"];
 const SUBAGENT_GUIDES = ["tools-and-git.md", "code-structure.md"];
-/** Built-in agents that never write code: they get no guides. */
-const SKIPPED_AGENTS = ["explore", "compaction", "title", "summary"];
+/**
+ * Agents that get no guides: built-in agents that never write code, and
+ * factory's pr-writer, which has its own PR rules (Claude: inject-guides.sh).
+ */
+const SKIPPED_AGENTS = ["explore", "compaction", "title", "summary", "pr-writer"];
 /** Skills that also get a slash command. */
 const COMMANDS = ["tldr", "explain"];
 /** OpenCode tool → the Claude Code tool name and input field the shared script reads. */

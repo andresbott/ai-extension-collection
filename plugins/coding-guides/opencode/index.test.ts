@@ -167,6 +167,11 @@ test("gives the read-only explore agent no guides", async () => {
   assert.equal(await context("child", "explore"), "");
 });
 
+// factory starts pr-writer in a session with no parent; it has its own PR rules.
+test("gives factory's pr-writer agent no guides, even in a main session", async () => {
+  assert.equal(await context("root", "pr-writer"), "");
+});
+
 const LONG = `${"word ".repeat(40).trim()}.`;
 const text = (value: string) => ({ type: "text", text: value });
 /** A history whose previous reply has one over-long sentence, split over two assistant messages. */
