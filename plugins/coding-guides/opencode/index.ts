@@ -48,15 +48,15 @@ const KILL_GRACE_MS = 1000;
 
 /**
  * Sends `signal` to `child`'s process group (group leader `pid`); never throws,
- * because it runs in a timer, where a throw would crash the OpenCode server. A
- * group that is already gone is fine. When the group cannot be signalled (EPERM,
- * or no process groups on Windows), only `child` gets the signal.
+ * because it runs in a timer, where a throw would crash the OpenCode server.
+ * When the group cannot be signalled, for any reason (EPERM, or no process
+ * groups on Windows, which may report ESRCH), only `child` gets the signal; for
+ * a child node has already reaped, that does nothing.
  */
 function killGroup(pid: number, signal: NodeJS.Signals, child: ChildProcess): void {
   try {
     process.kill(-pid, signal);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ESRCH") return;
+  } catch {
     try {
       child.kill(signal);
     } catch {
