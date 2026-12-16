@@ -230,11 +230,18 @@ async function select(ctx: Context, sessionID: string, title: string, options: s
  */
 async function runExpert(ctx: Context, cwd: string, base: string, sessionModel?: ModelRef): Promise<boolean> {
   const spec = process.env.FACTORY_EXPERT_MODEL?.trim();
+  let model = sessionModel;
+  if (spec) {
+    // Models that cannot be listed: no draft, the cheap writer takes over.
+    const available = await ctx.model.list().then((r) => r.data, () => undefined);
+    if (!available) return draftSaved(cwd);
+    model = findModel(available, spec);
+    // A typo stops the run with this error, as FACTORY_CHEAP_MODEL does.
+    if (!model) throw new Error(`FACTORY_EXPERT_MODEL=${spec} is not an available model`);
+  }
   let child: { id: string } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const model = spec ? findModel(await ctx.model.list().then((r) => r.data), spec) : sessionModel;
-    if (spec && !model) throw new Error(`FACTORY_EXPERT_MODEL=${spec} is not an available model`);
     child = await ctx.session.create({
       agent: PR_WRITER,
       title: "factory: write the pull request",
