@@ -7,6 +7,9 @@
 // reply with the shared style checker and that turn gets the findings (Claude:
 // Stop and UserPromptSubmit). /tldr and /explain run the skills of the same
 // name, because OpenCode lists skills under @, not /.
+//
+// CODING_GUIDES_HOOK_TIMEOUT limits each hook script, in seconds (default 60);
+// a script past the limit is killed and the call goes ahead with no findings.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -35,19 +38,50 @@ const CHECKED_TOOLS: Record<string, { name: string; field: string }> = {
   subagent: { name: "Task", field: "prompt" },
 };
 
+/** Default for CODING_GUIDES_HOOK_TIMEOUT, in seconds. */
+const HOOK_TIMEOUT_SECONDS = 60;
+/** The largest delay setTimeout accepts, in ms (2^31-1). */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+/** A hook script's time limit from CODING_GUIDES_HOOK_TIMEOUT (seconds, fractions allowed), in whole ms. */
+function hookTimeoutMs(value: string | undefined): number {
+  const seconds = Number(value?.trim() || NaN);
+  const ms = (Number.isFinite(seconds) && seconds > 0 ? seconds : HOOK_TIMEOUT_SECONDS) * 1000;
+  return Math.min(Math.ceil(ms), MAX_TIMEOUT_MS);
+}
+
+type RunResult = { status: number | null; stdout: string; stderr: string };
+
 /**
  * Runs a command fed `input` on stdin, without blocking the OpenCode server.
- * The status is null when the command could not start.
+ * The status is null when the command could not start or ran past
+ * CODING_GUIDES_HOOK_TIMEOUT; a command past the limit is killed.
  */
-function run(command: string, args: string[], input: string): Promise<{ status: number | null; stdout: string; stderr: string }> {
+function run(command: string, args: string[], input: string): Promise<RunResult> {
   return new Promise((resolve) => {
     const child = spawn(command, args);
     let stdout = "";
     let stderr = "";
-    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
-    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-    child.on("error", () => resolve({ status: null, stdout, stderr }));
-    child.on("close", (status) => resolve({ status, stdout, stderr }));
+    const finish = (result: RunResult) => {
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      // A process the script started may still hold the pipes open; stop
+      // reading them so they neither delay the result nor keep node alive.
+      child.stdout.destroy();
+      child.stderr.destroy();
+      finish({ status: null, stdout, stderr });
+    }, hookTimeoutMs(process.env.CODING_GUIDES_HOOK_TIMEOUT));
+    timer.unref(); // the timer alone must not keep the process alive
+    // Decode as UTF-8 across chunks, so a character split between two reads stays whole.
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => (stdout += chunk));
+    child.stderr.on("data", (chunk: string) => (stderr += chunk));
+    child.on("error", () => finish({ status: null, stdout, stderr }));
+    child.on("close", (status) => finish({ status, stdout, stderr }));
     // A command that exits without reading its input must not fail the hook.
     child.stdin.on("error", () => {});
     child.stdin.end(input);

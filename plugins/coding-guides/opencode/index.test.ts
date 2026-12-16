@@ -2,7 +2,7 @@
 // hooks and transforms, and the real shared scripts decide tool calls.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -285,8 +285,72 @@ async function withSlowStub(name: string, then: string, call: () => Promise<unkn
     return { firedWhilePending, thrown };
   } finally {
     process.env.PATH = path;
+    rmSync(bin, { recursive: true, force: true });
   }
 }
+
+const stubFolders = () => readdirSync(tmpdir()).filter((name) => name.startsWith("coding-guides-opencode-"));
+
+test("the slow stub helper removes its folder", async () => {
+  const before = stubFolders();
+  await withSlowStub("python3", "exit 0", async () => {});
+  assert.deepEqual(stubFolders(), before);
+});
+
+/** Runs `call` with the hook time limit set to `seconds`, then restores the old value. */
+async function withHookTimeout<T>(seconds: string, call: () => Promise<T>): Promise<T> {
+  const old = process.env.CODING_GUIDES_HOOK_TIMEOUT;
+  process.env.CODING_GUIDES_HOOK_TIMEOUT = seconds;
+  try {
+    return await call();
+  } finally {
+    if (old === undefined) delete process.env.CODING_GUIDES_HOOK_TIMEOUT;
+    else process.env.CODING_GUIDES_HOOK_TIMEOUT = old;
+  }
+}
+
+test("a hung PreToolUse script runs into the time limit and the call is allowed", async () => {
+  const { hooks } = await load();
+  const started = Date.now();
+  const { thrown } = await withHookTimeout("0.2", () =>
+    withSlowStub("bash", "sleep 30; echo 'BLOCKED: late' >&2; exit 2", () =>
+      hooks.get("tool.execute.before")!({ tool: "shell", input: { command: "ls" }, sessionID: "s1", agent: "build" }),
+    ),
+  );
+  assert.equal(thrown, undefined);
+  assert.ok(Date.now() - started < 5000, `the hook took ${Date.now() - started} ms`);
+});
+
+test("a style finding split across two writes keeps its UTF-8 characters", async () => {
+  const loaded = await load();
+  await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next" } });
+  let found = "";
+  // é is the two bytes \303\251; the sleep makes them arrive as two chunks.
+  await withSlowStub("python3", "printf '\\303'; sleep 0.1; printf '\\251\\n'; exit 1", async () => {
+    found = await context("root", "build", HISTORY, loaded);
+  });
+  assert.match(found, /- é/);
+});
+
+test("a missing bash or python3 allows the call and adds no notice", async () => {
+  const empty = mkdtempSync(join(tmpdir(), "coding-guides-opencode-"));
+  const path = process.env.PATH;
+  process.env.PATH = empty;
+  try {
+    const loaded = await load();
+    await loaded.hooks.get("tool.execute.before")!({
+      tool: "shell",
+      input: { command: 'git commit -m "feat: x" -m "the body"' },
+      sessionID: "s1",
+      agent: "build",
+    });
+    await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next question" } });
+    assert.doesNotMatch(await context("root", "build", HISTORY, loaded), NOTICE);
+  } finally {
+    process.env.PATH = path;
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
 
 // The plugin runs inside the OpenCode server; a slow hook script must not stall other sessions.
 test("a slow PreToolUse script does not block the server, and its block still throws", async () => {
