@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "@opencode/plugin";
 
 import { loadSkills } from "./skills.ts";
+import { hookTimeoutMs } from "./timeout.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const PRE_TOOL_USE = join(ROOT, "hooks", "coding-guides-pre-tool-use.sh");
@@ -37,18 +38,6 @@ const CHECKED_TOOLS: Record<string, { name: string; field: string }> = {
   shell: { name: "Bash", field: "command" },
   subagent: { name: "Task", field: "prompt" },
 };
-
-/** Default for CODING_GUIDES_HOOK_TIMEOUT, in seconds. */
-const HOOK_TIMEOUT_SECONDS = 60;
-/** The largest delay setTimeout accepts, in ms (2^31-1). */
-const MAX_TIMEOUT_MS = 2_147_483_647;
-
-/** A hook script's time limit from CODING_GUIDES_HOOK_TIMEOUT (seconds, fractions allowed), in whole ms. */
-function hookTimeoutMs(value: string | undefined): number {
-  const seconds = Number(value?.trim() || NaN);
-  const ms = (Number.isFinite(seconds) && seconds > 0 ? seconds : HOOK_TIMEOUT_SECONDS) * 1000;
-  return Math.min(Math.ceil(ms), MAX_TIMEOUT_MS);
-}
 
 type RunResult = { status: number | null; stdout: string; stderr: string };
 

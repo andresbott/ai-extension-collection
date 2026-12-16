@@ -321,6 +321,21 @@ test("a hung PreToolUse script runs into the time limit and the call is allowed"
   assert.ok(Date.now() - started < 5000, `the hook took ${Date.now() - started} ms`);
 });
 
+test("a hung style check runs into the time limit and adds no notice", async () => {
+  const loaded = await load();
+  await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next question" } });
+  let found = "";
+  const started = Date.now();
+  const { thrown } = await withHookTimeout("0.2", () =>
+    withSlowStub("python3", "sleep 30; echo 'late finding'; exit 1", async () => {
+      found = await context("root", "build", HISTORY, loaded);
+    }),
+  );
+  assert.equal(thrown, undefined);
+  assert.doesNotMatch(found, NOTICE);
+  assert.ok(Date.now() - started < 5000, `the hook took ${Date.now() - started} ms`);
+});
+
 test("a style finding split across two writes keeps its UTF-8 characters", async () => {
   const loaded = await load();
   await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next" } });

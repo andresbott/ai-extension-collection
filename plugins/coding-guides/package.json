@@ -1,6 +1,6 @@
 {
   "name": "opencode-coding-guides",
-  "version": "0.15.11",
+  "version": "0.15.12",
   "private": true,
   "description": "The coding-guides plugin from ai-extension-collection, packaged for OpenCode.",
   "type": "module",
