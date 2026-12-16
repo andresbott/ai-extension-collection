@@ -10,6 +10,8 @@
 //
 // CODING_GUIDES_HOOK_TIMEOUT limits each hook script, in seconds (default 60);
 // a script past the limit is killed and the call goes ahead with no findings.
+// So a timed-out check allows the command: one it would block, such as a
+// multi-line commit message, still runs.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

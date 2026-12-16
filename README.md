@@ -77,7 +77,8 @@ The `#main` branch makes OpenCode update the plugins on its own. In OpenCode:
   and `@explain`. The hooks need `bash`, `jq`, and `python3`, as in Claude
   Code. `CODING_GUIDES_HOOK_TIMEOUT` sets each hook script's time limit in
   seconds (default 60); a script past the limit is stopped, and the call goes
-  through with no check.
+  through with no check. So a command the check would block, such as a
+  multi-line commit message, still runs when the check times out.
 - `architects` adds its agents as subagents. They set no model, so they run
   on the session's model.
 - `factory` adds the `/factory:<name>` commands and the `@generate-readme`
