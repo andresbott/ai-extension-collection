@@ -234,7 +234,8 @@ test("hands the previous reply's style problems to the next turn", { skip: !HAS_
 test("a skipped agent gets no notice and leaves the check for the next call", { skip: !HAS_TOOLS && "python3 missing" }, async () => {
   const loaded = await load();
   await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next question" } });
-  assert.equal(await context("root", "pr-writer", HISTORY, loaded), "");
+  // A clean history: a skipped call that still ran the check would use up the mark.
+  assert.equal(await context("root", "pr-writer", [], loaded), "");
   assert.match(await context("root", "build", HISTORY, loaded), NOTICE);
 });
 
