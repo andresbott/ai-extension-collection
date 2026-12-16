@@ -212,9 +212,9 @@ test("keeps the reply text around a synthetic user message", { skip: !HAS_TOOLS 
   await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next question" } });
   const history = [
     HISTORY[0],
-    { role: "assistant", content: [text("Short start.")] },
-    { role: "user", content: [text("$ ls")] },
     { role: "assistant", content: [text(LONG)] },
+    { role: "user", content: [text("$ ls")] },
+    { role: "assistant", content: [text("Short start.")] },
     HISTORY[4],
   ];
   assert.match(await context("root", "build", history, loaded), /- sentence has 40 words/);
