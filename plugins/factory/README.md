@@ -62,7 +62,7 @@ be written the second time.
 
 **Requirements:** `git`, the GitHub CLI (`gh`), and `jq`.
 
-## One core, two adapters
+## One core, three adapters
 
 ```text
 scripts/*.sh             core, shared: all Git and GitHub behaviour, the output
@@ -71,14 +71,16 @@ agents/pr-writer.md      shared prompt for complex PRs
 commands/*.md            Claude Code adapter for the Git commands, and the
                          shared prompt commands (+ .claude-plugin/plugin.json)
 pi/index.ts              pi adapter for both (loaded through the repo's package.json)
+opencode/index.ts        OpenCode adapter for both, on pi's flow in pi/flow.ts
+                         (loaded through this directory's package.json)
 ```
 
-- **Behaviour lives in the core.** A flow change goes into the scripts, so both
-  harnesses get it. An adapter only runs the scripts, has a model write the
+- **Behaviour lives in the core.** A flow change goes into the scripts, so every
+  harness gets it. An adapter only runs the scripts, has a model write the
   texts the `--- write` block lists, asks the user about a tag, and re-runs on
   `WAITING`. It never makes Git decisions.
 - **The output lines are the interface** (see [Output](#output)). Changing one
-  is a breaking change: update the script tests and both adapters.
+  is a breaking change: update the script tests and every adapter.
 - **Writing rules are printed, not copied.** `prepare` and `new-branch.sh` print
   a `--- write` block with one `<key>: <rule>` line per text they need
   (`branch`, `title`, `subject`, `body`, `message`). Each adapter hands it to its
@@ -125,6 +127,35 @@ TypeScript, so no model decides how to run it:
 - `FACTORY_PI_BIN` overrides the `pi` binary the expert writer runs.
 - `FACTORY_EXPERT_TIMEOUT` limits how long the expert writer may run, in
   seconds (default 900). When it runs out, the cheap writer takes over.
+
+## Use it in OpenCode
+
+Install the plugin from its directory in this repository:
+
+```sh
+opencode plugin add 'github:andresbott/ai-extension-collection#main::path:plugins/factory'
+```
+
+It adds every `/factory:<name>` command, the `@generate-readme` skill, and a
+hidden `pr-writer` subagent. The prompt commands send their command file to the
+session, as in pi. The Git commands run pi's flow, with these differences:
+
+- **Texts** come from a cheap model, picked as in pi. For complex changes,
+  `pr-writer` runs in a session of its own on your session's model and saves
+  the draft. If it saves none, the cheap writer takes over.
+- **The tag and [GitHub account](#github-account) questions** are forms, with
+  "No tag" first. A form left unanswered for 30 minutes counts as no answer.
+- **The report** joins the session without starting a model turn. There is no
+  progress widget.
+- `FACTORY_CHEAP_MODEL` and `FACTORY_EXPERT_MODEL` work as in pi, but an
+  unknown model in either one stops the run with
+  `<VAR>=<spec> is not an available model`. In pi, an unknown
+  `FACTORY_EXPERT_MODEL` goes to `pi --model` instead: the expert fails, and
+  the cheap writer takes over.
+- `FACTORY_EXPERT_TIMEOUT` is the same variable as in pi: seconds, default 900,
+  fractions allowed. When it runs out, `pr-writer` is interrupted and the cheap
+  writer takes over.
+- `FACTORY_CMD_RUN_BUDGET` defaults to 3600 seconds, as in pi.
 
 ## How new-branch stays cheap
 
@@ -393,10 +424,13 @@ working tree. Check `git status` first.
 ```sh
 bash plugins/factory/scripts/run-tests.sh
 node --test plugins/factory/pi/*.test.ts
+node --test plugins/factory/opencode/*.test.ts
 ```
 
 The first runs `new-branch.test.sh`, `ship.test.sh` (a local bare remote plus a
 fake `gh`, end to end), and the helper tests. The second runs the pi adapter's
 parser and flow tests, plus end-to-end runs of the pi commands against the real
 scripts with a fake model and the same fake `gh` (`scripts/testdata/fake-gh`).
-`npm test` from the repository root runs both.
+The third runs the OpenCode commands the same way, against a fake OpenCode
+context (`npm run test:opencode` runs every plugin's OpenCode tests).
+`npm test` from the repository root runs all three.
