@@ -12,14 +12,15 @@
 //   the session's model. The report joins the session without starting a turn.
 //
 // FACTORY_CHEAP_MODEL / FACTORY_EXPERT_MODEL (`provider/id` or a bare id)
-// optionally override either model, as in pi.
+// optionally override either model, and FACTORY_EXPERT_TIMEOUT the expert's
+// time limit in seconds, as in pi.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { newBranch, ship, type Deps, type Script, type ScriptResult } from "../pi/flow.ts";
-import { WRITE_SYSTEM_PROMPT, expandCommand, frontmatterField, parseTexts } from "../pi/protocol.ts";
+import { WRITE_SYSTEM_PROMPT, expandCommand, expertTimeoutMs, frontmatterField, parseTexts } from "../pi/protocol.ts";
 import { type AgentEditor, addAgents, loadAgents } from "./agents.ts";
 import { type ModelRef, findModel, pickCheapModel } from "./models.ts";
 import { loadSkills } from "./skills.ts";
@@ -31,7 +32,6 @@ const PR_WRITER = "pr-writer";
 
 // One run may wait on CI far longer than Claude's 540s tool-call cap, as in pi.
 const RUN_BUDGET = "3600";
-const EXPERT_TIMEOUT_MS = 15 * 60_000;
 const FORM_TIMEOUT_MS = 30 * 60_000;
 const FORM_POLL_MS = 1_000;
 const DIAGNOSE_PROMPT = "In one sentence, name the most likely cause of this failure. Do not suggest or attempt a fix.";
@@ -250,7 +250,7 @@ async function runExpert(ctx: Context, cwd: string, base: string, sessionModel?:
     });
     const sessionID = child.id;
     await ctx.session.prompt({ sessionID, text: `Base: ${base}. Draft command: ${join(SCRIPTS, "ship.sh")} draft` });
-    const timeout = new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), EXPERT_TIMEOUT_MS)));
+    const timeout = new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), expertTimeoutMs(process.env.FACTORY_EXPERT_TIMEOUT))));
     if ((await Promise.race([ctx.session.wait({ sessionID }), timeout])) === "timeout") {
       await ctx.session.interrupt({ sessionID }).catch(() => {});
     }

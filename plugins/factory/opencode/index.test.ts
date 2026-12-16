@@ -134,8 +134,8 @@ async function load(cwd: string, reply = "", choice?: string, available: Model[]
  * Ship a change that is rated complex, so pr-writer runs. `breakCtx` may
  * replace calls on the fake context before the run.
  */
-async function shipComplex(breakCtx: (ctx: any) => void = () => {}) {
-  const { repo } = fixture(true);
+async function shipComplex(breakCtx: (ctx: any, repo: string) => void = () => {}) {
+  const { repo, gh } = fixture(true);
   writeFileSync(join(repo, "README.md"), "base\nchange\n");
   const reply = ["=== branch", "feat/oc-expert", "=== title", "Add a change", "=== subject", "feat: add a change", "=== body", "## Summary", "Why."].join("\n");
   const available = [
@@ -143,14 +143,14 @@ async function shipComplex(breakCtx: (ctx: any) => void = () => {}) {
     { providerID: "fake", id: "claude-haiku-4.5" },
   ];
   const oc = await load(repo, reply, undefined, available);
-  breakCtx(oc.ctx);
+  breakCtx(oc.ctx, repo);
   process.env.FACTORY_CMD_COMPLEX_LINES = "0"; // rate every change complex
   try {
     await oc.run("factory:ship", "no tag");
   } finally {
     delete process.env.FACTORY_CMD_COMPLEX_LINES;
   }
-  return { oc, repo };
+  return { oc, repo, gh };
 }
 
 test("has a stable plugin id", () => {
@@ -255,6 +255,56 @@ test("a complex change runs pr-writer in its own session on the session's model"
   assert.deepEqual([...new Set(oc.models)], ["fake/claude-haiku-4.5"], "the fallback texts on the cheap model");
   assert.match(oc.reports[0].text, /SHIPPED pr=#7 /);
   assert.match(oc.reports[0].text, /The expert writer saved no draft/);
+  assert.deepEqual(oc.removed, ["child-1"], "the writer's session is removed afterwards");
+});
+
+test("a draft saved by pr-writer becomes the PR text, not the cheap writer's", async () => {
+  const { oc, gh } = await shipComplex((ctx, repo) => {
+    // As pr-writer does: save the draft with the command from its brief.
+    ctx.session.wait = async () => {
+      const draft = ["draft", "--title", "Expert title", "--subject", "feat: expert subject", "--body-stdin"];
+      execFileSync("bash", [join(ROOT, "scripts", "ship.sh"), ...draft], { cwd: repo, input: "## Summary\nFrom the expert.", stdio: ["pipe", "ignore", "ignore"] });
+    };
+  });
+  assert.match(oc.reports[0].text, /SHIPPED pr=#7 /);
+  assert.doesNotMatch(oc.reports[0].text, /saved no draft/);
+  assert.equal(readFileSync(join(gh, "title"), "utf8"), "Expert title");
+  assert.match(readFileSync(join(gh, "merge"), "utf8"), /--subject feat: expert subject \(#7\)/);
+  assert.deepEqual(oc.removed, ["child-1"], "the writer's session is removed afterwards");
+});
+
+test("a pr-writer session whose wait fails leaves the PR texts to the cheap writer and removes the session", async () => {
+  const { oc, gh } = await shipComplex((ctx) => {
+    ctx.session.wait = async () => {
+      throw new Error("session lost");
+    };
+  });
+  assert.equal(oc.children.length, 1);
+  assert.match(oc.reports[0].text, /SHIPPED pr=#7 /);
+  assert.match(oc.reports[0].text, /The expert writer saved no draft/);
+  assert.equal(readFileSync(join(gh, "title"), "utf8"), "Add a change");
+  assert.deepEqual([...new Set(oc.models)], ["fake/claude-haiku-4.5"], "the fallback texts on the cheap model");
+  assert.deepEqual(oc.removed, ["child-1"], "the writer's session is removed afterwards");
+});
+
+// The time limit turns a broken FACTORY_EXPERT_TIMEOUT into a failure, not a 15-minute hang.
+test("a pr-writer that outlives FACTORY_EXPERT_TIMEOUT is interrupted and the cheap writer takes over", { timeout: 60_000 }, async () => {
+  const interrupted: string[] = [];
+  process.env.FACTORY_EXPERT_TIMEOUT = "0.05";
+  let shipped;
+  try {
+    shipped = await shipComplex((ctx) => {
+      ctx.session.wait = () => new Promise(() => {}); // never finishes on its own
+      ctx.session.interrupt = async ({ sessionID }: { sessionID: string }) => void interrupted.push(sessionID);
+    });
+  } finally {
+    delete process.env.FACTORY_EXPERT_TIMEOUT;
+  }
+  const { oc, gh } = shipped;
+  assert.deepEqual(interrupted, ["child-1"]);
+  assert.match(oc.reports[0].text, /SHIPPED pr=#7 /);
+  assert.match(oc.reports[0].text, /The expert writer saved no draft/);
+  assert.equal(readFileSync(join(gh, "title"), "utf8"), "Add a change");
   assert.deepEqual(oc.removed, ["child-1"], "the writer's session is removed afterwards");
 });
 

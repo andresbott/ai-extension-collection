@@ -123,6 +123,8 @@ TypeScript, so no model decides how to run it:
 - **No 10-minute cap.** `FACTORY_CMD_RUN_BUDGET` defaults to 3600 seconds, so
   `WAITING` rounds are rare; up to 5 are still resumed automatically.
 - `FACTORY_PI_BIN` overrides the `pi` binary the expert writer runs.
+- `FACTORY_EXPERT_TIMEOUT` limits how long the expert writer may run, in
+  seconds (default 900). When it runs out, the cheap writer takes over.
 
 ## How new-branch stays cheap
 

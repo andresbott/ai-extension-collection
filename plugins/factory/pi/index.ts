@@ -14,7 +14,8 @@
 //   session's model: the stronger model the user chose. If it saves no draft
 //   (a failure or a refusal), the cheap writer takes over.
 // FACTORY_CHEAP_MODEL / FACTORY_EXPERT_MODEL (`provider/id` or a bare id)
-// optionally override either role.
+// optionally override either role; FACTORY_EXPERT_TIMEOUT (seconds, default
+// 900) limits how long the expert may run.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -24,7 +25,7 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 
 import { newBranch, ship, type Deps, type Script, type ScriptResult } from "./flow.ts";
 import { findModel, pickCheapModel } from "./models.ts";
-import { WRITE_SYSTEM_PROMPT, expandCommand, frontmatterField, parseTexts, stripFrontmatter } from "./protocol.ts";
+import { WRITE_SYSTEM_PROMPT, expandCommand, expertTimeoutMs, frontmatterField, parseTexts, stripFrontmatter } from "./protocol.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SCRIPTS = join(ROOT, "scripts");
@@ -33,7 +34,6 @@ const COMMAND_FILES = join(ROOT, "commands");
 
 // Pi has no tool-call cap, so one run may wait on CI far longer than Claude's 540s.
 const RUN_BUDGET = "3600";
-const EXPERT_TIMEOUT_MS = 15 * 60_000;
 const EXPERT_TOOLS = "read,grep,find,ls,bash";
 const DIAGNOSE_PROMPT = "In one sentence, name the most likely cause of this failure. Do not suggest or attempt a fix.";
 const WIDGET = "factory";
@@ -216,7 +216,7 @@ async function runExpert(ctx: ExtensionCommandContext, base: string): Promise<bo
   ];
   const [cmd, ...pre] = piCommand();
   await new Promise<void>((resolve) => {
-    const child = spawn(cmd, [...pre, ...args], { cwd: ctx.cwd, stdio: "ignore", timeout: EXPERT_TIMEOUT_MS });
+    const child = spawn(cmd, [...pre, ...args], { cwd: ctx.cwd, stdio: "ignore", timeout: expertTimeoutMs(process.env.FACTORY_EXPERT_TIMEOUT) });
     child.on("error", () => resolve());
     child.on("close", () => resolve());
   });
