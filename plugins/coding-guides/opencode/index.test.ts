@@ -174,15 +174,51 @@ test("gives factory's pr-writer agent no guides, even in a main session", async 
 
 const LONG = `${"word ".repeat(40).trim()}.`;
 const text = (value: string) => ({ type: "text", text: value });
+/** A user message from a real prompt: the prompt hook marked it. */
+const prompt = (value: string) => ({ role: "user", content: [text(value)], metadata: { codingGuidesPrompt: true } });
 /** A history whose previous reply has one over-long sentence, split over two assistant messages. */
 const HISTORY = [
-  { role: "user", content: [text("first question")] },
+  prompt("first question"),
   { role: "assistant", content: [text("Short start.")] },
   { role: "tool", content: [] },
   { role: "assistant", content: [{ type: "tool-call" }, text(LONG)] },
-  { role: "user", content: [text("next question")] },
+  prompt("next question"),
 ];
 const NOTICE = /Your previous reply broke the plain-technical-English rules/;
+
+test("marks a real prompt and keeps its other metadata", async () => {
+  const { hooks } = await load();
+  const event = { sessionID: "root", prompt: { text: "next" }, metadata: { source: "tui" } };
+  await hooks.get("session.prompt")!(event);
+  assert.deepEqual(event.metadata, { source: "tui", codingGuidesPrompt: true });
+});
+
+// OpenCode also gives role user to shell commands, factory reports, and other
+// synthetic messages; they never pass the prompt hook, so they carry no marker.
+test("skips synthetic user messages when finding the previous reply", { skip: !HAS_TOOLS && "python3 missing" }, async () => {
+  const loaded = await load();
+  await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next question" } });
+  const history = [
+    HISTORY[0],
+    { role: "assistant", content: [text(LONG)] },
+    HISTORY[4],
+    { role: "user", content: [text("<factory report>")] },
+  ];
+  assert.match(await context("root", "build", history, loaded), NOTICE);
+});
+
+test("keeps the reply text around a synthetic user message", { skip: !HAS_TOOLS && "python3 missing" }, async () => {
+  const loaded = await load();
+  await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next question" } });
+  const history = [
+    HISTORY[0],
+    { role: "assistant", content: [text("Short start.")] },
+    { role: "user", content: [text("$ ls")] },
+    { role: "assistant", content: [text(LONG)] },
+    HISTORY[4],
+  ];
+  assert.match(await context("root", "build", history, loaded), /- sentence has 40 words/);
+});
 
 test("hands the previous reply's style problems to the next turn", { skip: !HAS_TOOLS && "python3 missing" }, async () => {
   const loaded = await load({ child: { parentID: "root" } });

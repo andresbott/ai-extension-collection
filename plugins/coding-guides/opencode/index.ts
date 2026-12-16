@@ -57,14 +57,23 @@ function checkStyle(text: string): string[] {
   return run.stdout.split("\n").filter((line) => line.trim() !== "");
 }
 
-type Message = { role?: string; content?: unknown };
+type Message = { role?: string; content?: unknown; metadata?: Record<string, unknown> };
 
-/** The assistant text between the last two user messages: the reply to the previous prompt. */
+/**
+ * Metadata key the prompt hook sets on a real prompt. OpenCode also gives role
+ * user to shell commands, synthetic reports, and compaction; those never pass
+ * the prompt hook, so they lack it.
+ */
+const PROMPT_MARKER = "codingGuidesPrompt";
+
+/** The assistant text between the last two real prompts: the reply to the previous prompt. */
 function previousReply(messages: Message[]): string {
-  const users = messages.flatMap((message, index) => (message.role === "user" ? [index] : []));
-  if (users.length < 2) return "";
+  const prompts = messages.flatMap((message, index) =>
+    message.role === "user" && message.metadata?.[PROMPT_MARKER] === true ? [index] : [],
+  );
+  if (prompts.length < 2) return "";
   const parts: string[] = [];
-  for (const message of messages.slice(users.at(-2)! + 1, users.at(-1))) {
+  for (const message of messages.slice(prompts.at(-2)! + 1, prompts.at(-1))) {
     if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
     for (const part of message.content as { type?: string; text?: unknown }[]) {
       if (part?.type === "text" && typeof part.text === "string") parts.push(part.text);
@@ -85,7 +94,7 @@ type Prompt = { text: string; skills?: { id: string }[] };
 type Context = {
   tool: { hook(name: "execute.before", fn: (event: { tool: string; input: unknown }) => void): Promise<unknown> };
   session: {
-    hook(name: "prompt", fn: (event: { sessionID: string }) => void): Promise<unknown>;
+    hook(name: "prompt", fn: (event: { sessionID: string; metadata?: Record<string, unknown> }) => void): Promise<unknown>;
     hook(
       name: "context",
       fn: (event: {
@@ -157,10 +166,14 @@ export default {
     };
 
     // A new prompt marks its session: the first model call after it checks the
-    // previous reply, and every call in that turn gets the findings.
+    // previous reply, and every call in that turn gets the findings. OpenCode
+    // stores the metadata on the user message, which marks it as a real prompt.
     const checkNext = new Set<string>();
     const findings = new Map<string, string[]>();
-    await ctx.session.hook("prompt", (event) => void checkNext.add(event.sessionID));
+    await ctx.session.hook("prompt", (event) => {
+      event.metadata = { ...event.metadata, [PROMPT_MARKER]: true };
+      checkNext.add(event.sessionID);
+    });
 
     // Runs before every model call and changes only that call, not the history.
     await ctx.session.hook("context", async (event) => {
