@@ -321,6 +321,43 @@ test("a hung PreToolUse script runs into the time limit and the call is allowed"
   assert.ok(Date.now() - started < 5000, `the hook took ${Date.now() - started} ms`);
 });
 
+/** Whether a process with this PID still exists (a reaped one does not). */
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    assert.equal((error as NodeJS.ErrnoException).code, "ESRCH");
+    return false;
+  }
+}
+
+test("a timed-out script that ignores SIGTERM is killed with the processes it started", async () => {
+  const bin = mkdtempSync(join(tmpdir(), "coding-guides-opencode-"));
+  const pids = join(bin, "pids");
+  // The stub ignores SIGTERM, starts a background sleep (which inherits that),
+  // writes its own PID and the sleep's, and waits.
+  writeFileSync(join(bin, "bash"), `#!/bin/sh\ntrap '' TERM\nsleep 30 &\necho "$$ $!" > '${pids}'\nwait\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  let started: number[] = [];
+  try {
+    const { hooks } = await load();
+    await withHookTimeout("0.2", () =>
+      hooks.get("tool.execute.before")!({ tool: "shell", input: { command: "ls" }, sessionID: "s1", agent: "build" }),
+    );
+    process.env.PATH = path;
+    started = readFileSync(pids, "utf8").trim().split(" ").map(Number);
+    assert.equal(started.length, 2);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    for (const pid of started) assert.equal(alive(pid), false, `process ${pid} outlived the time limit`);
+  } finally {
+    process.env.PATH = path;
+    for (const pid of started) if (alive(pid)) process.kill(pid, "SIGKILL");
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
 test("a hung style check runs into the time limit and adds no notice", async () => {
   const loaded = await load();
   await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next question" } });

@@ -41,14 +41,28 @@ const CHECKED_TOOLS: Record<string, { name: string; field: string }> = {
 
 type RunResult = { status: number | null; stdout: string; stderr: string };
 
+/** How long a timed-out command's process group gets after SIGTERM before SIGKILL, in ms. */
+const KILL_GRACE_MS = 1000;
+
+/** Sends `signal` to a process group; a group that is already gone is fine. */
+function killGroup(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-pid, signal);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+}
+
 /**
  * Runs a command fed `input` on stdin, without blocking the OpenCode server.
  * The status is null when the command could not start or ran past
- * CODING_GUIDES_HOOK_TIMEOUT; a command past the limit is killed.
+ * CODING_GUIDES_HOOK_TIMEOUT; a command past the limit is killed, with every
+ * process it started.
  */
 function run(command: string, args: string[], input: string): Promise<RunResult> {
   return new Promise((resolve) => {
-    const child = spawn(command, args);
+    // Its own process group, so a timeout reaches the processes it starts too.
+    const child = spawn(command, args, { detached: true });
     let stdout = "";
     let stderr = "";
     const finish = (result: RunResult) => {
@@ -56,7 +70,12 @@ function run(command: string, args: string[], input: string): Promise<RunResult>
       resolve(result);
     };
     const timer = setTimeout(() => {
-      child.kill();
+      const pid = child.pid;
+      if (pid !== undefined) {
+        killGroup(pid, "SIGTERM");
+        // A process that ignores SIGTERM gets SIGKILL after a grace period.
+        setTimeout(() => killGroup(pid, "SIGKILL"), KILL_GRACE_MS).unref();
+      }
       // A process the script started may still hold the pipes open; stop
       // reading them so they neither delay the result nor keep node alive.
       child.stdout.destroy();
