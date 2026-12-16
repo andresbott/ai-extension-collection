@@ -1,4 +1,4 @@
-// The factory flows for pi, harness-free: every side effect comes in through
+// The factory flows for pi and OpenCode, harness-free: every side effect comes in through
 // Deps, so the flows can be tested with fakes. The scripts decide; this code only
 // runs them, asks a model for the texts they list, and asks the user which gh
 // account to use and whether to tag.

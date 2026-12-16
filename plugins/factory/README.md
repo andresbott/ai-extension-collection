@@ -1,9 +1,9 @@
 # factory
 
-Delivery commands, from writing code to merging it, for **Claude Code and
-pi**: commands that build, improve, and review the work, token-cheap Git
+Delivery commands, from writing code to merging it, for **Claude Code, pi, and
+OpenCode**: commands that build, improve, and review the work, token-cheap Git
 commands that branch, open the PR, and merge it, and a README skill. Every
-command is `/factory:<name>` in both harnesses.
+command is `/factory:<name>` in every harness.
 
 ## Delivery commands
 
@@ -40,7 +40,8 @@ reviewers and checkers.
 | `/factory:generate-readme` | Creates or updates the root `README.md` and `DEVELOPMENT.md`. The README is a short, quick-glance page for users: name, one-sentence description, a screenshot or logo, what you can do with the project, install steps (or add-to-project steps and a happy-path example for a library), a link to `DEVELOPMENT.md`, and a one-line license footer. Detailed reference moves to `docs/`. `DEVELOPMENT.md` holds the toolchain, local runs, tasks, builds, and releases. It never commits. |
 
 The skill is plain instructions (`skills/generate-readme/SKILL.md`), shared by
-Claude Code and pi. In pi it is `/skill:generate-readme`.
+Claude Code, pi, and OpenCode. In pi it is `/skill:generate-readme`, and in
+OpenCode `@generate-readme`.
 
 ## Git commands
 
@@ -62,7 +63,7 @@ be written the second time.
 
 **Requirements:** `git`, the GitHub CLI (`gh`), and `jq`.
 
-## One core, two adapters
+## One core, three adapters
 
 ```text
 scripts/*.sh             core, shared: all Git and GitHub behaviour, the output
@@ -71,14 +72,16 @@ agents/pr-writer.md      shared prompt for complex PRs
 commands/*.md            Claude Code adapter for the Git commands, and the
                          shared prompt commands (+ .claude-plugin/plugin.json)
 pi/index.ts              pi adapter for both (loaded through the repo's package.json)
+opencode/index.ts        OpenCode adapter for both, on pi's flow in pi/flow.ts
+                         (loaded through this directory's package.json)
 ```
 
-- **Behaviour lives in the core.** A flow change goes into the scripts, so both
-  harnesses get it. An adapter only runs the scripts, has a model write the
+- **Behaviour lives in the core.** A flow change goes into the scripts, so every
+  harness gets it. An adapter only runs the scripts, has a model write the
   texts the `--- write` block lists, asks the user about a tag, and re-runs on
   `WAITING`. It never makes Git decisions.
 - **The output lines are the interface** (see [Output](#output)). Changing one
-  is a breaking change: update the script tests and both adapters.
+  is a breaking change: update the script tests and every adapter.
 - **Writing rules are printed, not copied.** `prepare` and `new-branch.sh` print
   a `--- write` block with one `<key>: <rule>` line per text they need
   (`branch`, `title`, `subject`, `body`, `message`). Each adapter hands it to its
@@ -123,6 +126,44 @@ TypeScript, so no model decides how to run it:
 - **No 10-minute cap.** `FACTORY_CMD_RUN_BUDGET` defaults to 3600 seconds, so
   `WAITING` rounds are rare; up to 5 are still resumed automatically.
 - `FACTORY_PI_BIN` overrides the `pi` binary the expert writer runs.
+- `FACTORY_EXPERT_TIMEOUT` limits how long the expert writer may run, in
+  seconds (default 900). When it runs out, the expert writer is stopped. A
+  draft it saved before then is still used; without one, the cheap writer
+  takes over.
+
+## Use it in OpenCode
+
+Install the plugin from its directory in this repository:
+
+```sh
+opencode plugin add 'github:andresbott/ai-extension-collection#main::path:plugins/factory'
+```
+
+It adds every `/factory:<name>` command, the `@generate-readme` skill, and a
+hidden `pr-writer` subagent. The prompt commands send their command file to the
+session, as in pi. The Git commands run pi's flow, with these differences:
+
+- **Texts** come from a cheap model, picked as in pi. For complex changes,
+  `pr-writer` runs in a session of its own on your session's model and saves
+  the draft. If it saves none, the cheap writer takes over. With no cheap
+  model and no session model, factory calls `generate.text` without a model;
+  pi stops with `no model available` instead.
+- **The tag and [GitHub account](#github-account) questions** are forms. A
+  form left unanswered for 30 minutes counts as no answer.
+- **The report** joins the session without starting a model turn. There is no
+  progress widget.
+- `FACTORY_CHEAP_MODEL` and `FACTORY_EXPERT_MODEL` work as in pi. An unknown
+  `FACTORY_CHEAP_MODEL` stops the run with
+  `FACTORY_CHEAP_MODEL=<spec> is not an available model` once a text is
+  needed, as in pi. An unknown `FACTORY_EXPERT_MODEL` stops it the same way
+  when `pr-writer` is needed. If OpenCode cannot list its models, `pr-writer`
+  does not run, with no error, and the cheap writer takes over. In pi, factory
+  passes `FACTORY_EXPERT_MODEL` to `pi --model` unchecked; if pi saves no
+  draft, the cheap writer takes over.
+- `FACTORY_EXPERT_TIMEOUT` is the same variable as in pi: seconds, default 900,
+  fractions allowed. When it runs out, `pr-writer` is interrupted. A draft it
+  saved before then is still used; without one, the cheap writer takes over.
+- `FACTORY_CMD_RUN_BUDGET` defaults to 3600 seconds, as in pi.
 
 ## How new-branch stays cheap
 
@@ -202,7 +243,8 @@ answer wins:
    public repo, and `ship` needs write access to merge.
 
 With several logins that can push, `prepare` prints `NEED_ACCOUNT` and the
-command asks you once (AskUserQuestion in Claude Code, a selector in pi). Your
+command asks you once (AskUserQuestion in Claude Code, a selector in pi, a form
+in OpenCode). Your
 pick is checked and saved with `ship.sh account <login>`, and `prepare` runs
 again. With no login that can push, `prepare` stops and lists the accounts it
 tried. Only a read-only answer or a 404 counts as "cannot push". When GitHub
@@ -283,7 +325,8 @@ so the target can read either spelling.
   latest=<v>`. The recommendation comes from the merge subject: `feat` is a
   minor bump, `!` is a major one (a minor one before 1.0), anything else is a
   patch.
-- The command then asks once with `AskUserQuestion`. **"No tag" is the first
+- The command then asks once with `AskUserQuestion` (a selector in pi, a form
+  in OpenCode). **"No tag" is the first
   option**, followed by each option, with the recommended one marked
   "(suggested)". Only an explicitly chosen or typed version runs
   `ship.sh tag <v>`, from the primary worktree. Any other answer, or none,
@@ -391,10 +434,13 @@ working tree. Check `git status` first.
 ```sh
 bash plugins/factory/scripts/run-tests.sh
 node --test plugins/factory/pi/*.test.ts
+node --test plugins/factory/opencode/*.test.ts
 ```
 
 The first runs `new-branch.test.sh`, `ship.test.sh` (a local bare remote plus a
 fake `gh`, end to end), and the helper tests. The second runs the pi adapter's
 parser and flow tests, plus end-to-end runs of the pi commands against the real
 scripts with a fake model and the same fake `gh` (`scripts/testdata/fake-gh`).
-`npm test` from the repository root runs both.
+The third runs the OpenCode commands the same way, against a fake OpenCode
+context (`npm run test:opencode` runs every plugin's OpenCode tests).
+`npm test` from the repository root runs all three.

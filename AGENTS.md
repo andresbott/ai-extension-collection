@@ -8,7 +8,8 @@ Every commit must increase the marketplace `version` in
 `.claude-plugin/marketplace.json`, regardless of the kind of change.
 
 When a commit changes a Claude plugin, it must also increase that plugin's
-`version` in `plugins/<name>/.claude-plugin/plugin.json`.
+`version` in `plugins/<name>/.claude-plugin/plugin.json`. When the plugin also
+has a `package.json` (its OpenCode package), give it the same version.
 
 When a commit changes a pi adapter (`plugins/<name>/pi/`), a pi-only plugin
 (`plugins/pi-<name>/`, no `.claude-plugin/`), a shared lib (`libs/`), or the

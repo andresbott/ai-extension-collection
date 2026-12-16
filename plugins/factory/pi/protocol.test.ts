@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  EXPERT_TIMEOUT_SECONDS,
   NO_TAG,
   expandCommand,
+  expertTimeoutMs,
   failureBlock,
   frontmatterField,
   lastLine,
@@ -132,4 +134,17 @@ test("expandCommand fills in the plugin root and the arguments", () => {
   assert.equal(expandCommand(md, "/p", ""), "Read `/p/references/a.md`.");
   assert.equal(expandCommand(md, "/p", "42 exhaustive"), "Read `/p/references/a.md`.\n\nARGUMENTS: 42 exhaustive");
   assert.equal(expandCommand("Review $ARGUMENTS now", "/p", "#7"), "Review #7 now");
+});
+
+test("expertTimeoutMs reads FACTORY_EXPERT_TIMEOUT seconds and falls back to 900 seconds", () => {
+  assert.equal(EXPERT_TIMEOUT_SECONDS, 900);
+  assert.equal(expertTimeoutMs("120"), 120_000);
+  assert.equal(expertTimeoutMs(" 0.05 "), 50);
+  // spawn and setTimeout take whole milliseconds up to 2^31-1.
+  assert.equal(expertTimeoutMs("0.0005"), 1);
+  assert.equal(expertTimeoutMs("1.0005"), 1001);
+  assert.equal(expertTimeoutMs("3000000"), 2_147_483_647);
+  for (const value of [undefined, "", "  ", "soon", "0", "-5", "Infinity", "NaN"]) {
+    assert.equal(expertTimeoutMs(value), 900_000, `fallback for ${JSON.stringify(value)}`);
+  }
 });

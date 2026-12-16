@@ -112,6 +112,19 @@ export function parseShipArgs(args: string): ShipOptions {
   };
 }
 
+/** How long the expert writer may run when FACTORY_EXPERT_TIMEOUT is unset or invalid. */
+export const EXPERT_TIMEOUT_SECONDS = 900;
+
+/** The largest delay spawn and setTimeout accept, in ms (2^31-1). */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+/** The expert writer's time limit from FACTORY_EXPERT_TIMEOUT (seconds, fractions allowed), in whole ms. */
+export function expertTimeoutMs(value: string | undefined): number {
+  const seconds = Number(value?.trim() || NaN);
+  const ms = (Number.isFinite(seconds) && seconds > 0 ? seconds : EXPERT_TIMEOUT_SECONDS) * 1000;
+  return Math.min(Math.ceil(ms), MAX_TIMEOUT_MS);
+}
+
 export const NO_TAG = "No tag";
 
 /** The account question for a `NEED_ACCOUNT` line: one option per account that can push. */
