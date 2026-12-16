@@ -126,7 +126,9 @@ TypeScript, so no model decides how to run it:
   `WAITING` rounds are rare; up to 5 are still resumed automatically.
 - `FACTORY_PI_BIN` overrides the `pi` binary the expert writer runs.
 - `FACTORY_EXPERT_TIMEOUT` limits how long the expert writer may run, in
-  seconds (default 900). When it runs out, the cheap writer takes over.
+  seconds (default 900). When it runs out, the expert writer is stopped. A
+  draft it saved before then is still used; without one, the cheap writer
+  takes over.
 
 ## Use it in OpenCode
 
@@ -143,18 +145,21 @@ session, as in pi. The Git commands run pi's flow, with these differences:
 - **Texts** come from a cheap model, picked as in pi. For complex changes,
   `pr-writer` runs in a session of its own on your session's model and saves
   the draft. If it saves none, the cheap writer takes over.
-- **The tag and [GitHub account](#github-account) questions** are forms, with
-  "No tag" first. A form left unanswered for 30 minutes counts as no answer.
+- **The tag and [GitHub account](#github-account) questions** are forms. A
+  form left unanswered for 30 minutes counts as no answer.
 - **The report** joins the session without starting a model turn. There is no
   progress widget.
-- `FACTORY_CHEAP_MODEL` and `FACTORY_EXPERT_MODEL` work as in pi, but an
-  unknown model in either one stops the run with
-  `<VAR>=<spec> is not an available model`. In pi, an unknown
-  `FACTORY_EXPERT_MODEL` goes to `pi --model` instead: the expert fails, and
-  the cheap writer takes over.
+- `FACTORY_CHEAP_MODEL` and `FACTORY_EXPERT_MODEL` work as in pi. An unknown
+  `FACTORY_CHEAP_MODEL` stops the run with
+  `FACTORY_CHEAP_MODEL=<spec> is not an available model` once a text is
+  needed, as in pi. An unknown `FACTORY_EXPERT_MODEL` stops it the same way
+  when `pr-writer` is needed. If OpenCode cannot list its models, `pr-writer`
+  does not run, with no error, and the cheap writer takes over. In pi, factory
+  passes `FACTORY_EXPERT_MODEL` to `pi --model` unchecked; if pi saves no
+  draft, the cheap writer takes over.
 - `FACTORY_EXPERT_TIMEOUT` is the same variable as in pi: seconds, default 900,
-  fractions allowed. When it runs out, `pr-writer` is interrupted and the cheap
-  writer takes over.
+  fractions allowed. When it runs out, `pr-writer` is interrupted. A draft it
+  saved before then is still used; without one, the cheap writer takes over.
 - `FACTORY_CMD_RUN_BUDGET` defaults to 3600 seconds, as in pi.
 
 ## How new-branch stays cheap
