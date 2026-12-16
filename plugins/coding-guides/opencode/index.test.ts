@@ -2,7 +2,8 @@
 // hooks and transforms, and the real shared scripts decide tool calls.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -246,6 +247,59 @@ test("does not check replies in a subagent session", { skip: !HAS_TOOLS && "pyth
 test("allows a plain subagent brief", { skip: !HAS_TOOLS && "jq or python3 missing" }, async () => {
   const reason = await toolCall("subagent", { agent: "general", description: "x", prompt: "Read the README. Report the plugins." });
   assert.equal(reason, undefined);
+});
+
+/**
+ * Runs `call` with a stub `name` on PATH that sleeps, then runs `then`.
+ * Resolves to whether a timer fired while the call was pending, and what the
+ * call threw (undefined when it did not).
+ */
+async function withSlowStub(name: string, then: string, call: () => Promise<unknown>) {
+  const bin = mkdtempSync(join(tmpdir(), "coding-guides-opencode-"));
+  writeFileSync(join(bin, name), `#!/bin/sh\nsleep 0.5\n${then}\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  try {
+    let done = false;
+    let firedWhilePending = false;
+    const timer = new Promise<void>((resolve) =>
+      setTimeout(() => {
+        firedWhilePending = !done;
+        resolve();
+      }, 50),
+    );
+    let thrown: string | undefined;
+    await Promise.resolve()
+      .then(call)
+      .catch((error: Error) => void (thrown = error.message))
+      .finally(() => (done = true));
+    await timer;
+    return { firedWhilePending, thrown };
+  } finally {
+    process.env.PATH = path;
+  }
+}
+
+// The plugin runs inside the OpenCode server; a slow hook script must not stall other sessions.
+test("a slow PreToolUse script does not block the server, and its block still throws", async () => {
+  const { hooks } = await load();
+  const { firedWhilePending, thrown } = await withSlowStub("bash", "echo 'BLOCKED: slow' >&2; exit 2", () =>
+    hooks.get("tool.execute.before")!({ tool: "shell", input: { command: "ls" }, sessionID: "s1", agent: "build" }),
+  );
+  assert.equal(firedWhilePending, true, "the hook blocked the event loop");
+  assert.equal(thrown, "BLOCKED: slow");
+});
+
+test("a slow style check does not block the server, and its findings still arrive", async () => {
+  const loaded = await load();
+  await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next" } });
+  let found = "";
+  const { firedWhilePending, thrown } = await withSlowStub("python3", "echo 'slow finding'; exit 1", async () => {
+    found = await context("root", "build", HISTORY, loaded);
+  });
+  assert.equal(thrown, undefined);
+  assert.equal(firedWhilePending, true, "the hook blocked the event loop");
+  assert.match(found, /- slow finding/);
 });
 
 test("package.json makes the plugin directory an OpenCode package at the Claude version", () => {

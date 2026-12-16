@@ -7,7 +7,7 @@
 // reply with the shared style checker and that turn gets the findings (Claude:
 // Stop and UserPromptSubmit). /tldr and /explain run the skills of the same
 // name, because OpenCode lists skills under @, not /.
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,27 +34,46 @@ const CHECKED_TOOLS: Record<string, { name: string; field: string }> = {
 };
 
 /**
+ * Runs a command fed `input` on stdin, without blocking the OpenCode server.
+ * The status is null when the command could not start.
+ */
+function run(command: string, args: string[], input: string): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(command, args);
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    child.on("error", () => resolve({ status: null, stdout, stderr }));
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+    // A command that exits without reading its input must not fail the hook.
+    child.stdin.on("error", () => {});
+    child.stdin.end(input);
+  });
+}
+
+/**
  * Runs the shared PreToolUse script on an OpenCode tool call, fed the payload
  * Claude Code sends. Returns the block reason (exit 2, the script's stderr);
  * anything else, including a missing bash, allows.
  */
-function checkTool(tool: string, input: unknown): string | undefined {
+async function checkTool(tool: string, input: unknown): Promise<string | undefined> {
   const checked = CHECKED_TOOLS[tool];
   const value = (input as Record<string, unknown> | undefined)?.[checked?.field ?? ""];
   if (!checked || typeof value !== "string") return undefined;
   const payload = JSON.stringify({ tool_name: checked.name, tool_input: { [checked.field]: value } });
-  const run = spawnSync("bash", [PRE_TOOL_USE], { input: payload, encoding: "utf8" });
-  return run.status === 2 ? run.stderr.trim() : undefined;
+  const result = await run("bash", [PRE_TOOL_USE], payload);
+  return result.status === 2 ? result.stderr.trim() : undefined;
 }
 
 /**
  * Runs the shared style checker on a reply. Returns its findings, one per
  * line; empty when the reply is clean or python3 is missing.
  */
-function checkStyle(text: string): string[] {
-  const run = spawnSync("python3", ["-I", STYLE_CHECK, "text"], { input: text, encoding: "utf8" });
-  if (run.status !== 1) return [];
-  return run.stdout.split("\n").filter((line) => line.trim() !== "");
+async function checkStyle(text: string): Promise<string[]> {
+  const result = await run("python3", ["-I", STYLE_CHECK, "text"], text);
+  if (result.status !== 1) return [];
+  return result.stdout.split("\n").filter((line) => line.trim() !== "");
 }
 
 type Message = { role?: string; content?: unknown; metadata?: Record<string, unknown> };
@@ -92,7 +111,7 @@ type Prompt = { text: string; skills?: { id: string }[] };
 
 /** The parts of OpenCode's plugin context this plugin uses. */
 type Context = {
-  tool: { hook(name: "execute.before", fn: (event: { tool: string; input: unknown }) => void): Promise<unknown> };
+  tool: { hook(name: "execute.before", fn: (event: { tool: string; input: unknown }) => Promise<void>): Promise<unknown> };
   session: {
     hook(name: "prompt", fn: (event: { sessionID: string; metadata?: Record<string, unknown> }) => void): Promise<unknown>;
     hook(
@@ -179,7 +198,7 @@ export default {
     await ctx.session.hook("context", async (event) => {
       const sub = await isSubagent(event.sessionID);
       if (checkNext.delete(event.sessionID) && !sub) {
-        findings.set(event.sessionID, checkStyle(previousReply(event.messages)));
+        findings.set(event.sessionID, await checkStyle(previousReply(event.messages)));
       }
       let text = guides(sub, event.agent);
       const found = findings.get(event.sessionID) ?? [];
@@ -192,8 +211,8 @@ export default {
     });
 
     // Throwing rejects the call; the model sees the reason and retries.
-    await ctx.tool.hook("execute.before", (event) => {
-      const reason = checkTool(event.tool, event.input);
+    await ctx.tool.hook("execute.before", async (event) => {
+      const reason = await checkTool(event.tool, event.input);
       if (reason) throw new Error(reason);
     });
   },
