@@ -234,6 +234,7 @@ async function runExpert(ctx: Context, cwd: string, base: string, sessionModel?:
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const model = spec ? findModel(await ctx.model.list().then((r) => r.data), spec) : sessionModel;
+    if (spec && !model) throw new Error(`FACTORY_EXPERT_MODEL=${spec} is not an available model`);
     child = await ctx.session.create({
       agent: PR_WRITER,
       title: "factory: write the pull request",

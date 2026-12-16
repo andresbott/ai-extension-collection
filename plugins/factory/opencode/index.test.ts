@@ -270,6 +270,21 @@ test("a pr-writer session that cannot be created leaves the PR texts to the chea
   assert.deepEqual(oc.removed, [], "no session to remove");
 });
 
+test("an unknown FACTORY_EXPERT_MODEL leaves the PR texts to the cheap writer and starts no pr-writer", async () => {
+  process.env.FACTORY_EXPERT_MODEL = "typo/model";
+  let shipped;
+  try {
+    shipped = await shipComplex();
+  } finally {
+    delete process.env.FACTORY_EXPERT_MODEL;
+  }
+  const { oc } = shipped;
+  assert.equal(oc.children.length, 0, "no pr-writer session");
+  assert.match(oc.reports[0].text, /SHIPPED pr=#7 /);
+  assert.match(oc.reports[0].text, /The expert writer saved no draft/);
+  assert.deepEqual([...new Set(oc.models)], ["fake/claude-haiku-4.5"], "the fallback texts on the cheap model");
+});
+
 test("a pr-writer brief that fails leaves the PR texts to the cheap writer and removes the session", async () => {
   const { oc } = await shipComplex((session) => {
     const prompt = session.prompt;
