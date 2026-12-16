@@ -66,6 +66,8 @@ function fixture(withRemote: boolean) {
 }
 
 type Model = { providerID: string; id: string };
+type Session = { id: string; model?: Model; location: { directory: string }; subpath?: string };
+type Ctx = Parameters<typeof plugin.setup>[0];
 
 /**
  * Load the plugin into a fake OpenCode context for a session in `cwd`. The
@@ -85,7 +87,7 @@ async function load(cwd: string, reply = "", choice?: string, available: Model[]
   const removed: string[] = [];
   const ctx = {
     session: {
-      get: async ({ sessionID }: { sessionID: string }) => ({
+      get: async ({ sessionID }: { sessionID: string }): Promise<Session> => ({
         id: sessionID,
         model: { providerID: "fake", id: "model" },
         location: { directory: cwd },
@@ -137,8 +139,8 @@ async function load(cwd: string, reply = "", choice?: string, available: Model[]
           },
         }),
     },
-  };
-  await plugin.setup(ctx as any);
+  } satisfies Ctx;
+  await plugin.setup(ctx);
   const run = (name: string, text = "") =>
     commands.get(name)!.execute({ sessionID: "s1", prompt: { text }, delivery: "queue" });
   return { ctx, commands, skills, agents, prompts, reports, generated, models, children, forms, removed, run };
@@ -148,7 +150,7 @@ async function load(cwd: string, reply = "", choice?: string, available: Model[]
  * Ship a change that is rated complex, so pr-writer runs. `breakCtx` may
  * replace calls on the fake context before the run.
  */
-async function shipComplex(breakCtx: (ctx: any, repo: string) => void = () => {}) {
+async function shipComplex(breakCtx: (ctx: Ctx, repo: string) => void = () => {}) {
   const { repo, gh } = fixture(true);
   writeFileSync(join(repo, "README.md"), "base\nchange\n");
   const reply = ["=== branch", "feat/oc-expert", "=== title", "Add a change", "=== subject", "feat: add a change", "=== body", "## Summary", "Why."].join("\n");
@@ -259,7 +261,7 @@ test("with no cheap model and no session model, texts are generated without a mo
   const { repo } = fixture(false);
   writeFileSync(join(repo, "new.txt"), "x\n"); // a change to name the branch after
   const oc = await load(repo, "=== branch\nfeat/no-model\nfeat/b\nfeat/c");
-  oc.ctx.session.get = async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, location: { directory: repo } }) as any;
+  oc.ctx.session.get = async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, location: { directory: repo } });
   await oc.run("factory:new-branch");
   assert.deepEqual(oc.models, ["default"]);
   assert.equal(git(repo, "branch", "--show-current"), "feat/no-model");
@@ -386,7 +388,7 @@ test("a model list that fails for FACTORY_EXPERT_MODEL leaves the PR texts to th
 test("a pr-writer brief that fails leaves the PR texts to the cheap writer and removes the session", async () => {
   const { oc } = await shipComplex((ctx) => {
     const prompt = ctx.session.prompt;
-    ctx.session.prompt = async (input: { sessionID: string }) => {
+    ctx.session.prompt = async (input) => {
       if (input.sessionID.startsWith("child-")) throw new Error("provider error");
       return prompt(input);
     };

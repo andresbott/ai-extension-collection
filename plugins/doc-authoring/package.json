@@ -1,6 +1,6 @@
 {
   "name": "opencode-doc-authoring",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "description": "The doc-authoring plugin from ai-extension-collection, packaged for OpenCode.",
   "type": "module",

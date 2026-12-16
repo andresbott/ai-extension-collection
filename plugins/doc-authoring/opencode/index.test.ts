@@ -16,8 +16,8 @@ async function load(existing: { id: string }[] = []) {
       transform: async (fn: (editor: any) => void) =>
         fn({ get: (id: string) => skills.find((s) => s.id === id), add: (s: unknown) => void skills.push(s) }),
     },
-  };
-  await plugin.setup(ctx as any);
+  } satisfies Parameters<typeof plugin.setup>[0];
+  await plugin.setup(ctx);
   return skills;
 }
 

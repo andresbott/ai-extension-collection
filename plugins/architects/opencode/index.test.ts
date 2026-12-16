@@ -8,7 +8,7 @@ import plugin from "./index.ts";
 
 const AGENTS = new URL("../agents/", import.meta.url);
 
-type Agent = { id: string; name: string; mode: string; hidden: boolean; permissions: unknown[]; [key: string]: unknown };
+type Agent = { id: string; name: string; mode: string; hidden: boolean; permissions: { action: string; resource: string; effect: string }[]; [key: string]: unknown };
 
 /** A fake OpenCode agent editor; update() creates a missing agent from defaults, as OpenCode does. */
 async function load(existing: Agent[] = []) {
@@ -21,7 +21,8 @@ async function load(existing: Agent[] = []) {
       agents.set(id, agent);
     },
   };
-  await plugin.setup({ agent: { transform: async (fn: (e: typeof editor) => void) => fn(editor) } } as any);
+  const ctx = { agent: { transform: async (fn: (e: typeof editor) => void) => fn(editor) } } satisfies Parameters<typeof plugin.setup>[0];
+  await plugin.setup(ctx);
   return agents;
 }
 

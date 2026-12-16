@@ -26,7 +26,7 @@ async function load(sessions: Record<string, { parentID?: string }> = {}) {
   const skills: any[] = [];
   const commands: any[] = [];
   const prompts: any[] = [];
-  let get = async ({ sessionID }: { sessionID: string }): Promise<unknown> => ({ id: sessionID, ...sessions[sessionID] });
+  let get = async ({ sessionID }: { sessionID: string }): Promise<{ parentID?: string }> => ({ ...sessions[sessionID] });
   const ctx = {
     tool: { hook: async (name: string, cb: Callback) => void hooks.set(`tool.${name}`, cb) },
     session: {
@@ -41,8 +41,8 @@ async function load(sessions: Record<string, { parentID?: string }> = {}) {
     command: {
       transform: async (fn: (editor: any) => void) => fn({ add: (c: unknown) => void commands.push(c) }),
     },
-  };
-  await plugin.setup(ctx as any);
+  } satisfies Parameters<typeof plugin.setup>[0];
+  await plugin.setup(ctx);
   const setGet = (fn: typeof get) => void (get = fn);
   return { hooks, skills, commands, prompts, setGet };
 }
