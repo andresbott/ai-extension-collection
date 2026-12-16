@@ -105,6 +105,34 @@ in one plugin that the others import from:
 - Only pi adapters may import a lib. Claude Code installs each plugin
   directory on its own, so Claude-side files cannot reach `libs/`.
 
+## Add an OpenCode adapter
+
+A plugin can also be an OpenCode plugin. OpenCode installs it from git with
+npm's `::path:` selector, which copies only the plugin directory. So the
+adapter reaches the plugin's own files, but never `libs/` or another plugin:
+
+- The adapter goes in `plugins/<plugin-name>/opencode/index.ts`. Like the pi
+  adapter, it stays thin and binds the shared core (`context/`, `hooks/`,
+  `skills/`) to OpenCode's V2 plugin API. It default-exports
+  `{ id: "ai-extension-collection.<plugin-name>", setup }` and declares the
+  small context types it uses, so it has no dependencies.
+- `plugins/<plugin-name>/package.json` makes the directory a package: `"type":
+  "module"`, `"exports": { ".": "./opencode/index.ts" }`, and the same version
+  as `.claude-plugin/plugin.json`. Bump both together; a test checks it.
+- Register skills with `opencode/skills.ts`, and Claude agent files with
+  `opencode/agents.ts`. Each is copied into every adapter that needs it, built
+  from the Claude files at load time, so agents need no OpenCode twin. Keep the
+  copies identical; tests check it.
+- factory's OpenCode adapter reuses pi's harness-free `pi/flow.ts` and
+  `pi/protocol.ts`, which sit in the same plugin directory. It repeats the
+  cheap-model search in `opencode/models.ts`, because it cannot reach `libs/`.
+- Put its tests next to it as `opencode/*.test.ts` (`npm run test:opencode`).
+  `npm run typecheck` covers the adapters.
+- Load local copies while iterating by listing the plugin directories under
+  `plugins` in a project's `opencode.json`. Check them with
+  `opencode api --server <url> GET /api/plugin` (or `/api/skill`,
+  `/api/command`) against an `opencode serve` started in that project.
+
 ## Load coding guides in Copilot CLI
 
 Copilot CLI runs the `coding-guides` SessionStart and SubagentStart hooks but

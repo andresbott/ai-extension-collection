@@ -1,0 +1,217 @@
+// Tests for the coding-guides OpenCode glue: a fake plugin context collects the
+// hooks and transforms, and the real shared scripts decide tool calls.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import plugin from "./index.ts";
+
+const SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
+// Listed from disk, not from index.ts, so a guide missing from its list fails.
+const CONTEXT = fileURLToPath(new URL("../context/", import.meta.url));
+
+// The shared script needs jq to read the payload, and python3 for the style check.
+const HAS_JQ = spawnSync("jq", ["--version"]).status === 0;
+const HAS_TOOLS = HAS_JQ && spawnSync("python3", ["--version"]).status === 0;
+
+type Callback = (event: any) => any;
+
+/** A fake OpenCode plugin context; `sessions` maps a session ID to its info. */
+async function load(sessions: Record<string, { parentID?: string }> = {}) {
+  const hooks = new Map<string, Callback>();
+  const skills: any[] = [];
+  const commands: any[] = [];
+  const prompts: any[] = [];
+  let get = async ({ sessionID }: { sessionID: string }): Promise<unknown> => ({ id: sessionID, ...sessions[sessionID] });
+  const ctx = {
+    tool: { hook: async (name: string, cb: Callback) => void hooks.set(`tool.${name}`, cb) },
+    session: {
+      hook: async (name: string, cb: Callback) => void hooks.set(`session.${name}`, cb),
+      get: (input: { sessionID: string }) => get(input),
+      prompt: async (input: unknown) => void prompts.push(input),
+    },
+    skill: {
+      transform: async (fn: (editor: any) => void) =>
+        fn({ get: (id: string) => skills.find((s) => s.id === id), add: (s: unknown) => void skills.push(s) }),
+    },
+    command: {
+      transform: async (fn: (editor: any) => void) => fn({ add: (c: unknown) => void commands.push(c) }),
+    },
+  };
+  await plugin.setup(ctx as any);
+  const setGet = (fn: typeof get) => void (get = fn);
+  return { hooks, skills, commands, prompts, setGet };
+}
+
+test("has a stable plugin id", () => {
+  assert.equal(plugin.id, "ai-extension-collection.coding-guides");
+});
+
+test("registers the bundled skills from their SKILL.md files", async () => {
+  const { skills } = await load();
+  const tldr = skills.find((s) => s.id === "tldr");
+  assert.ok(tldr, "tldr is missing");
+  assert.equal(tldr.name, "tldr");
+  assert.match(tldr.description, /^Use when you want a short executive summary/);
+  assert.equal(tldr.path, `${SKILLS}tldr/SKILL.md`);
+  assert.ok(readFileSync(tldr.path, "utf8").endsWith(tldr.content));
+  assert.doesNotMatch(tldr.content, /^---/);
+  assert.ok(skills.some((s) => s.id === "explain"), "explain is missing");
+});
+
+test("keeps the skills user-invoked, as disable-model-invocation says", async () => {
+  const { skills } = await load();
+  for (const skill of skills) assert.equal(skill.autoinvoke, false, `${skill.id} would auto-invoke`);
+});
+
+test("adds /tldr and /explain commands that prompt the session with the skill", async () => {
+  const { commands, prompts } = await load();
+  assert.deepEqual(commands.map((c) => c.name).sort(), ["explain", "tldr"]);
+  const tldr = commands.find((c) => c.name === "tldr");
+  assert.match(tldr.description, /executive summary/);
+  await tldr.execute({ sessionID: "s1", prompt: { text: "the release plan" }, delivery: "queue" });
+  assert.deepEqual(prompts, [
+    { text: "the release plan", skills: [{ id: "tldr" }], sessionID: "s1", delivery: "queue" },
+  ]);
+});
+
+test("a bare /tldr still sends a prompt that names the skill", async () => {
+  const { commands, prompts } = await load();
+  await commands.find((c) => c.name === "tldr").execute({ sessionID: "s1", prompt: { text: "" }, delivery: "queue" });
+  assert.match(prompts[0].text, /tldr/);
+});
+
+/** Runs the execute.before hook; resolves to the thrown reason, or undefined when allowed. */
+async function toolCall(tool: string, input: Record<string, unknown>): Promise<string | undefined> {
+  const { hooks } = await load();
+  try {
+    await hooks.get("tool.execute.before")!({ tool, input, sessionID: "s1", agent: "build" });
+    return undefined;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+test("blocks a multi-paragraph commit with the script's reason", { skip: !HAS_JQ && "jq not installed" }, async () => {
+  const reason = await toolCall("shell", { command: 'git commit -m "feat: x" -m "the body"' });
+  assert.match(reason ?? "", /BLOCKED by coding-guides: multiple -m flags/);
+  assert.match(reason ?? "", /git commit -m "<type>: one-line summary"/);
+});
+
+test("allows a one-line commit", { skip: !HAS_JQ && "jq not installed" }, async () => {
+  assert.equal(await toolCall("shell", { command: 'git commit -m "feat: x"' }), undefined);
+});
+
+test("leaves other tools alone", async () => {
+  assert.equal(await toolCall("read", { command: 'git commit -m "a" -m "b"' }), undefined);
+});
+
+test("blocks a subagent brief that breaks the writing rules", { skip: !HAS_TOOLS && "jq or python3 missing" }, async () => {
+  const long = `${"word ".repeat(40).trim()}.`;
+  const reason = await toolCall("subagent", { agent: "general", description: "x", prompt: long });
+  assert.match(reason ?? "", /subagent brief breaks the plain-technical-English rules/);
+  assert.match(reason ?? "", /sentence has 40 words/);
+});
+
+const guide = (name: string) => readFileSync(join(CONTEXT, name), "utf8");
+
+/** Runs the context hook for one model call; returns the system text the plugin added. */
+async function context(sessionID: string, agent: string, messages: unknown[] = [], loaded?: Awaited<ReturnType<typeof load>>) {
+  const { hooks } = loaded ?? (await load({ child: { parentID: "root" } }));
+  const event = { sessionID, agent, system: [{ type: "text", text: "base" }], messages };
+  await hooks.get("session.context")!(event);
+  assert.deepEqual(event.system[0], { type: "text", text: "base" });
+  return event.system
+    .slice(1)
+    .map((part) => {
+      assert.equal(part.type, "text");
+      return part.text;
+    })
+    .join("\n");
+}
+
+test("gives a main session every context file", async () => {
+  const text = await context("root", "build");
+  const files = readdirSync(CONTEXT).filter((name) => name.endsWith(".md"));
+  assert.ok(files.length > 0);
+  for (const name of files) assert.ok(text.includes(guide(name)), `${name} is missing`);
+});
+
+test("gives a subagent session only the code-writing guides", async () => {
+  const text = await context("child", "general");
+  assert.ok(text.includes(guide("tools-and-git.md")));
+  assert.ok(text.includes(guide("code-structure.md")));
+  assert.ok(!text.includes(guide("working-with-the-user.md")));
+  assert.ok(!text.includes(guide("pull-requests.md")));
+});
+
+test("a failed session lookup gives the main-session guides and is retried", async () => {
+  const loaded = await load();
+  let calls = 0;
+  const ctx = { parentID: "root" };
+  const get = async () => {
+    calls += 1;
+    if (calls === 1) throw new Error("server busy");
+    return ctx;
+  };
+  loaded.setGet(get);
+  assert.ok((await context("child", "general", [], loaded)).includes(guide("working-with-the-user.md")));
+  assert.ok(!(await context("child", "general", [], loaded)).includes(guide("working-with-the-user.md")));
+  assert.equal(calls, 2);
+});
+
+test("gives the read-only explore agent no guides", async () => {
+  assert.equal(await context("child", "explore"), "");
+});
+
+const LONG = `${"word ".repeat(40).trim()}.`;
+const text = (value: string) => ({ type: "text", text: value });
+/** A history whose previous reply has one over-long sentence, split over two assistant messages. */
+const HISTORY = [
+  { role: "user", content: [text("first question")] },
+  { role: "assistant", content: [text("Short start.")] },
+  { role: "tool", content: [] },
+  { role: "assistant", content: [{ type: "tool-call" }, text(LONG)] },
+  { role: "user", content: [text("next question")] },
+];
+const NOTICE = /Your previous reply broke the plain-technical-English rules/;
+
+test("hands the previous reply's style problems to the next turn", { skip: !HAS_TOOLS && "python3 missing" }, async () => {
+  const loaded = await load({ child: { parentID: "root" } });
+  await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next question" } });
+  const first = await context("root", "build", HISTORY, loaded);
+  assert.match(first, NOTICE);
+  assert.match(first, /- sentence has 40 words/);
+  // Later model calls in the same turn keep the findings.
+  assert.equal(await context("root", "build", [...HISTORY, { role: "assistant", content: [text("ok")] }], loaded), first);
+});
+
+test("adds no notice when the previous reply is clean", { skip: !HAS_TOOLS && "python3 missing" }, async () => {
+  const loaded = await load();
+  await loaded.hooks.get("session.prompt")!({ sessionID: "root", prompt: { text: "next" } });
+  const clean = [HISTORY[0], { role: "assistant", content: [text("The tests pass.")] }, HISTORY[4]];
+  assert.doesNotMatch(await context("root", "build", clean, loaded), NOTICE);
+});
+
+test("does not check replies in a subagent session", { skip: !HAS_TOOLS && "python3 missing" }, async () => {
+  const loaded = await load({ child: { parentID: "root" } });
+  await loaded.hooks.get("session.prompt")!({ sessionID: "child", prompt: { text: "next" } });
+  assert.doesNotMatch(await context("child", "general", HISTORY, loaded), NOTICE);
+});
+
+test("allows a plain subagent brief", { skip: !HAS_TOOLS && "jq or python3 missing" }, async () => {
+  const reason = await toolCall("subagent", { agent: "general", description: "x", prompt: "Read the README. Report the plugins." });
+  assert.equal(reason, undefined);
+});
+
+test("package.json makes the plugin directory an OpenCode package at the Claude version", () => {
+  const json = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+  const pkg = json("../package.json");
+  assert.equal(pkg.type, "module");
+  assert.equal(pkg.exports["."], "./opencode/index.ts");
+  assert.equal(pkg.version, json("../.claude-plugin/plugin.json").version);
+  assert.equal(pkg.dependencies, undefined);
+});

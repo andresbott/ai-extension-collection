@@ -1,0 +1,10 @@
+{
+  "name": "opencode-factory",
+  "version": "0.8.0",
+  "private": true,
+  "description": "The factory plugin from ai-extension-collection, packaged for OpenCode.",
+  "type": "module",
+  "exports": {
+    ".": "./opencode/index.ts"
+  }
+}
