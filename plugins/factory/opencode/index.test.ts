@@ -243,6 +243,16 @@ test("FACTORY_CHEAP_MODEL overrides the cheap pick", async () => {
   assert.deepEqual(oc.models, ["fake/big"]);
 });
 
+test("with no cheap model and no session model, texts are generated without a model", async () => {
+  const { repo } = fixture(false);
+  writeFileSync(join(repo, "new.txt"), "x\n"); // a change to name the branch after
+  const oc = await load(repo, "=== branch\nfeat/no-model\nfeat/b\nfeat/c");
+  oc.ctx.session.get = async ({ sessionID }: { sessionID: string }) => ({ id: sessionID, location: { directory: repo } }) as any;
+  await oc.run("factory:new-branch");
+  assert.deepEqual(oc.models, ["default"]);
+  assert.equal(git(repo, "branch", "--show-current"), "feat/no-model");
+});
+
 test("a complex change runs pr-writer in its own session on the session's model", async () => {
   const { oc, repo } = await shipComplex();
   assert.equal(oc.children.length, 1);

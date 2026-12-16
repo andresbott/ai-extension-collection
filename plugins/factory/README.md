@@ -1,9 +1,9 @@
 # factory
 
-Delivery commands, from writing code to merging it, for **Claude Code and
-pi**: commands that build, improve, and review the work, token-cheap Git
+Delivery commands, from writing code to merging it, for **Claude Code, pi, and
+OpenCode**: commands that build, improve, and review the work, token-cheap Git
 commands that branch, open the PR, and merge it, and a README skill. Every
-command is `/factory:<name>` in both harnesses.
+command is `/factory:<name>` in every harness.
 
 ## Delivery commands
 
@@ -40,7 +40,8 @@ reviewers and checkers.
 | `/factory:generate-readme` | Creates or updates the root `README.md` and `DEVELOPMENT.md`. The README is a short, quick-glance page for users: name, one-sentence description, a screenshot or logo, what you can do with the project, install steps (or add-to-project steps and a happy-path example for a library), a link to `DEVELOPMENT.md`, and a one-line license footer. Detailed reference moves to `docs/`. `DEVELOPMENT.md` holds the toolchain, local runs, tasks, builds, and releases. It never commits. |
 
 The skill is plain instructions (`skills/generate-readme/SKILL.md`), shared by
-Claude Code and pi. In pi it is `/skill:generate-readme`.
+Claude Code, pi, and OpenCode. In pi it is `/skill:generate-readme`, and in
+OpenCode `@generate-readme`.
 
 ## Git commands
 
@@ -144,7 +145,9 @@ session, as in pi. The Git commands run pi's flow, with these differences:
 
 - **Texts** come from a cheap model, picked as in pi. For complex changes,
   `pr-writer` runs in a session of its own on your session's model and saves
-  the draft. If it saves none, the cheap writer takes over.
+  the draft. If it saves none, the cheap writer takes over. With no cheap
+  model and no session model, factory calls `generate.text` without a model;
+  pi stops with `no model available` instead.
 - **The tag and [GitHub account](#github-account) questions** are forms. A
   form left unanswered for 30 minutes counts as no answer.
 - **The report** joins the session without starting a model turn. There is no
@@ -240,7 +243,8 @@ answer wins:
    public repo, and `ship` needs write access to merge.
 
 With several logins that can push, `prepare` prints `NEED_ACCOUNT` and the
-command asks you once (AskUserQuestion in Claude Code, a selector in pi). Your
+command asks you once (AskUserQuestion in Claude Code, a selector in pi, a form
+in OpenCode). Your
 pick is checked and saved with `ship.sh account <login>`, and `prepare` runs
 again. With no login that can push, `prepare` stops and lists the accounts it
 tried. Only a read-only answer or a 404 counts as "cannot push". When GitHub
@@ -321,7 +325,8 @@ so the target can read either spelling.
   latest=<v>`. The recommendation comes from the merge subject: `feat` is a
   minor bump, `!` is a major one (a minor one before 1.0), anything else is a
   patch.
-- The command then asks once with `AskUserQuestion`. **"No tag" is the first
+- The command then asks once with `AskUserQuestion` (a selector in pi, a form
+  in OpenCode). **"No tag" is the first
   option**, followed by each option, with the recommended one marked
   "(suggested)". Only an explicitly chosen or typed version runs
   `ship.sh tag <v>`, from the primary worktree. Any other answer, or none,
