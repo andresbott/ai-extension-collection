@@ -12,7 +12,7 @@
 // a script past the limit is killed and the call goes ahead with no findings.
 // So a timed-out check allows the command: one it would block, such as a
 // multi-line commit message, still runs.
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,12 +46,22 @@ type RunResult = { status: number | null; stdout: string; stderr: string };
 /** How long a timed-out command's process group gets after SIGTERM before SIGKILL, in ms. */
 const KILL_GRACE_MS = 1000;
 
-/** Sends `signal` to a process group; a group that is already gone is fine. */
-function killGroup(pid: number, signal: NodeJS.Signals): void {
+/**
+ * Sends `signal` to `child`'s process group (group leader `pid`); never throws,
+ * because it runs in a timer, where a throw would crash the OpenCode server. A
+ * group that is already gone is fine. When the group cannot be signalled (EPERM,
+ * or no process groups on Windows), only `child` gets the signal.
+ */
+function killGroup(pid: number, signal: NodeJS.Signals, child: ChildProcess): void {
   try {
     process.kill(-pid, signal);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return;
+    try {
+      child.kill(signal);
+    } catch {
+      // Nothing more to try; the call goes ahead either way.
+    }
   }
 }
 
@@ -74,9 +84,9 @@ function run(command: string, args: string[], input: string): Promise<RunResult>
     const timer = setTimeout(() => {
       const pid = child.pid;
       if (pid !== undefined) {
-        killGroup(pid, "SIGTERM");
+        killGroup(pid, "SIGTERM", child);
         // A process that ignores SIGTERM gets SIGKILL after a grace period.
-        setTimeout(() => killGroup(pid, "SIGKILL"), KILL_GRACE_MS).unref();
+        setTimeout(() => killGroup(pid, "SIGKILL", child), KILL_GRACE_MS).unref();
       }
       // A process the script started may still hold the pipes open; stop
       // reading them so they neither delay the result nor keep node alive.

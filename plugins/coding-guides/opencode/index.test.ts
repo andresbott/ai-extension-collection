@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import plugin from "./index.ts";
@@ -355,6 +355,35 @@ test("a timed-out script that ignores SIGTERM is killed with the processes it st
     process.env.PATH = path;
     for (const pid of started) if (alive(pid)) process.kill(pid, "SIGKILL");
     rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+// The kill runs in a timer inside the OpenCode server, where a throw would crash it.
+test("a timed-out script whose group cannot be signalled is still ended and the call is allowed", async () => {
+  const kill = process.kill.bind(process);
+  const killMock = mock.method(process, "kill", (pid: number, signal?: string | number) => {
+    if (pid < 0) throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+    return kill(pid, signal);
+  });
+  const uncaught: unknown[] = [];
+  const onUncaught = (error: unknown) => void uncaught.push(error);
+  process.on("uncaughtException", onUncaught);
+  try {
+    const { hooks } = await load();
+    const started = Date.now();
+    const { thrown } = await withHookTimeout("0.2", () =>
+      withSlowStub("bash", "exec sleep 10", () =>
+        hooks.get("tool.execute.before")!({ tool: "shell", input: { command: "ls" }, sessionID: "s1", agent: "build" }),
+      ),
+    );
+    assert.ok(Date.now() - started < 5000, `the hook took ${Date.now() - started} ms`);
+    assert.equal(thrown, undefined);
+    // Wait out the grace period, so the SIGKILL attempt runs too.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.deepEqual(uncaught, []);
+  } finally {
+    killMock.mock.restore();
+    process.off("uncaughtException", onUncaught);
   }
 });
 
