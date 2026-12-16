@@ -250,7 +250,10 @@ async function runExpert(ctx: Context, cwd: string, base: string, sessionModel?:
     });
     const sessionID = child.id;
     await ctx.session.prompt({ sessionID, text: `Base: ${base}. Draft command: ${join(SCRIPTS, "ship.sh")} draft` });
-    const timeout = new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), expertTimeoutMs(process.env.FACTORY_EXPERT_TIMEOUT))));
+    const timeout = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), expertTimeoutMs(process.env.FACTORY_EXPERT_TIMEOUT));
+      timer.unref(); // the timer alone must not keep the process alive
+    });
     if ((await Promise.race([ctx.session.wait({ sessionID }), timeout])) === "timeout") {
       await ctx.session.interrupt({ sessionID }).catch(() => {});
     }

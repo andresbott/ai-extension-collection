@@ -299,7 +299,7 @@ test("a pr-writer session whose wait fails leaves the PR texts to the cheap writ
   assert.deepEqual(oc.removed, ["child-1"], "the writer's session is removed afterwards");
 });
 
-// The time limit turns a broken FACTORY_EXPERT_TIMEOUT into a failure, not a 15-minute hang.
+// If FACTORY_EXPERT_TIMEOUT is ignored, the time limit fails this test; the unref'd timer lets node exit.
 test("a pr-writer that outlives FACTORY_EXPERT_TIMEOUT is interrupted and the cheap writer takes over", { timeout: 60_000 }, async () => {
   const interrupted: string[] = [];
   process.env.FACTORY_EXPERT_TIMEOUT = "0.05";
