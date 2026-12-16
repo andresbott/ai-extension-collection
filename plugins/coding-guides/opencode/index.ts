@@ -172,6 +172,7 @@ type Context = {
     get: (input: { sessionID: string }) => Promise<{ parentID?: string }>;
     prompt: (input: Prompt & { sessionID: string; delivery: Delivery }) => Promise<unknown>;
   };
+  // `add` stays a method: OpenCode's Skill.Info has branded fields and loadSkills returns plain strings, so a property would need a cast.
   skill: { transform: (fn: (editor: { get: (id: string) => unknown; add(skill: unknown): void }) => void) => Promise<unknown> };
   command: {
     transform: (

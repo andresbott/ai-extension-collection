@@ -84,6 +84,7 @@ type Context = {
       fn: (editor: { add: (command: { name: string; description?: string; execute: (input: Invocation) => Promise<void> }) => void }) => void,
     ) => Promise<unknown>;
   };
+  // `add` stays a method: OpenCode's Skill.Info has branded fields and loadSkills returns plain strings, so a property would need a cast.
   skill: { transform: (fn: (editor: { get: (id: string) => unknown; add(skill: unknown): void }) => void) => Promise<unknown> };
   agent: { transform: (fn: (editor: AgentEditor) => void) => Promise<unknown> };
 };
