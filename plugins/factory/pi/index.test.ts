@@ -205,6 +205,37 @@ test("a fractional FACTORY_EXPERT_TIMEOUT still runs the expert and ships", asyn
   assert.match(pi.messages[0], /The expert writer saved no draft/);
 });
 
+test("an expert that outlives FACTORY_EXPERT_TIMEOUT is killed and the cheap writer takes over", { timeout: 20_000 }, async () => {
+  const { repo } = fixture(true);
+  writeFileSync(join(repo, "README.md"), "base\nchange\n");
+  // A fake `pi` that would take 30 s and saves no draft.
+  const bin = mkdtempSync(join(tmpdir(), "factory-fake-pi-"));
+  const fakePi = join(bin, "pi");
+  const startedFile = join(bin, "started");
+  const finishedFile = join(bin, "finished");
+  writeFileSync(fakePi, `#!/usr/bin/env bash\ntouch "${startedFile}"\nsleep 30\ntouch "${finishedFile}"\n`);
+  execFileSync("chmod", ["+x", fakePi]);
+  const reply = ["=== branch", "feat/pi-expert", "=== title", "Add a change", "=== subject", "feat: add a change", "=== body", "## Summary", "Why."].join("\n");
+  const pi = load(repo, reply);
+  process.env.FACTORY_PI_BIN = fakePi;
+  process.env.FACTORY_CMD_COMPLEX_LINES = "0"; // rate every change complex
+  process.env.FACTORY_EXPERT_TIMEOUT = "0.5";
+  const start = Date.now();
+  try {
+    await pi.run("factory:ship", "no tag");
+  } finally {
+    delete process.env.FACTORY_PI_BIN;
+    delete process.env.FACTORY_CMD_COMPLEX_LINES;
+    delete process.env.FACTORY_EXPERT_TIMEOUT;
+  }
+  const elapsed = Date.now() - start;
+  assert.ok(existsSync(startedFile), "the expert started");
+  assert.ok(!existsSync(finishedFile), "the expert was killed before it finished");
+  assert.ok(elapsed < 15_000, `the ship took ${elapsed} ms`);
+  assert.match(pi.messages[0], /SHIPPED pr=#7 /);
+  assert.match(pi.messages[0], /The expert writer saved no draft/);
+});
+
 test("FACTORY_CHEAP_MODEL overrides the cheap pick", async () => {
   const { repo } = fixture(false);
   writeFileSync(join(repo, "new.txt"), "x\n"); // a change to name the branch after
