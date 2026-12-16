@@ -2,7 +2,7 @@
 // subagents. An OpenCode git install copies only the plugin directory, so each
 // plugin that ships agents carries this file; keep the copies identical
 // (index.test.ts checks it).
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** One agent as read from its Claude Code file. */
@@ -53,8 +53,10 @@ function parse(markdown: string): { data: Record<string, string>; content: strin
  * Every agents/*.md under `dir`. The id is the lower-case name. A `tools:`
  * list denies the actions whose tools it leaves out; no list allows all.
  * The Claude model alias is dropped, so the agent runs on the user's model.
+ * A missing `dir` gives no agents, so a broken install loads.
  */
 export function loadAgents(dir: string): AgentFile[] {
+  if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((file) => file.endsWith(".md"))
     .sort()

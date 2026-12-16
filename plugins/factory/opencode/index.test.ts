@@ -8,7 +8,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { loadAgents } from "./agents.ts";
 import plugin from "./index.ts";
+import { loadSkills } from "./skills.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const FAKE_GH = join(ROOT, "scripts", "testdata", "fake-gh");
@@ -438,6 +440,27 @@ test("ships the same skills.ts and agents.ts as the other adapters", () => {
   const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
   assert.equal(read("factory/opencode/skills.ts"), read("coding-guides/opencode/skills.ts"));
   assert.equal(read("factory/opencode/agents.ts"), read("architects/opencode/agents.ts"));
+});
+
+test("loadSkills skips a skill folder without SKILL.md", () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-skills-"));
+  mkdirSync(join(dir, "broken"));
+  mkdirSync(join(dir, "ok"));
+  writeFileSync(join(dir, "ok", "SKILL.md"), "---\nname: ok\n---\nbody\n");
+  assert.deepEqual(
+    loadSkills(dir).map((skill) => skill.id),
+    ["ok"],
+  );
+});
+
+test("loadSkills returns no skills when the skills folder is missing", () => {
+  const dir = join(mkdtempSync(join(tmpdir(), "factory-skills-")), "skills");
+  assert.deepEqual(loadSkills(dir), []);
+});
+
+test("loadAgents returns no agents when the agents folder is missing", () => {
+  const dir = join(mkdtempSync(join(tmpdir(), "factory-agents-")), "agents");
+  assert.deepEqual(loadAgents(dir), []);
 });
 
 test("package.json makes the plugin directory an OpenCode package at the Claude version", () => {

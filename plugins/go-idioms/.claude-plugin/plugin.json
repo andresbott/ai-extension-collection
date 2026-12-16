@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "go-idioms",
   "description": "Go best-practice skills: Effective Go conventions and idiomatic Go patterns, applied when writing, reviewing, or refactoring Go. Also an OpenCode plugin (opencode/, installed through package.json) that registers the same skills.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": {
     "name": "Andres Bott",
     "email": "contact@andresbott.com"
