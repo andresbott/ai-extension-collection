@@ -140,6 +140,10 @@ test("expertTimeoutMs reads FACTORY_EXPERT_TIMEOUT seconds and falls back to 900
   assert.equal(EXPERT_TIMEOUT_SECONDS, 900);
   assert.equal(expertTimeoutMs("120"), 120_000);
   assert.equal(expertTimeoutMs(" 0.05 "), 50);
+  // spawn and setTimeout take whole milliseconds up to 2^31-1.
+  assert.equal(expertTimeoutMs("0.0005"), 1);
+  assert.equal(expertTimeoutMs("1.0005"), 1001);
+  assert.equal(expertTimeoutMs("3000000"), 2_147_483_647);
   for (const value of [undefined, "", "  ", "soon", "0", "-5", "Infinity", "NaN"]) {
     assert.equal(expertTimeoutMs(value), 900_000, `fallback for ${JSON.stringify(value)}`);
   }

@@ -2,7 +2,7 @@
 // real scripts against throwaway Git fixtures with the shared fake gh.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -175,6 +175,32 @@ test("a complex change runs the expert on the session's model; simple texts stay
   const expertArgs = readFileSync(argsFile, "utf8").split("\n");
   assert.equal(expertArgs[expertArgs.indexOf("--model") + 1], "fake/model", "expert on the session's model");
   assert.deepEqual(pi.models, ["fake/claude-haiku-4.5"], "the fallback texts on the cheap model");
+  assert.match(pi.messages[0], /SHIPPED pr=#7 /);
+  assert.match(pi.messages[0], /The expert writer saved no draft/);
+});
+
+test("a fractional FACTORY_EXPERT_TIMEOUT still runs the expert and ships", async () => {
+  const { repo } = fixture(true);
+  writeFileSync(join(repo, "README.md"), "base\nchange\n");
+  // A fake `pi` that records that it ran and saves no draft, so the cheap writer takes over.
+  const bin = mkdtempSync(join(tmpdir(), "factory-fake-pi-"));
+  const fakePi = join(bin, "pi");
+  const ranFile = join(bin, "ran");
+  writeFileSync(fakePi, `#!/usr/bin/env bash\ntouch "${ranFile}"\n`);
+  execFileSync("chmod", ["+x", fakePi]);
+  const reply = ["=== branch", "feat/pi-expert", "=== title", "Add a change", "=== subject", "feat: add a change", "=== body", "## Summary", "Why."].join("\n");
+  const pi = load(repo, reply);
+  process.env.FACTORY_PI_BIN = fakePi;
+  process.env.FACTORY_CMD_COMPLEX_LINES = "0"; // rate every change complex
+  process.env.FACTORY_EXPERT_TIMEOUT = "1.0005"; // 1000.5 ms: not a whole number
+  try {
+    await pi.run("factory:ship", "no tag");
+  } finally {
+    delete process.env.FACTORY_PI_BIN;
+    delete process.env.FACTORY_CMD_COMPLEX_LINES;
+    delete process.env.FACTORY_EXPERT_TIMEOUT;
+  }
+  assert.ok(existsSync(ranFile), "the expert ran");
   assert.match(pi.messages[0], /SHIPPED pr=#7 /);
   assert.match(pi.messages[0], /The expert writer saved no draft/);
 });
