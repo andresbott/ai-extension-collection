@@ -6,7 +6,7 @@
     "email": "contact@andresbott.com"
   },
   "description": "Claude Code extensions marketplace",
-  "version": "0.41.22",
+  "version": "0.41.23",
   "plugins": [
     {
       "name": "architects",

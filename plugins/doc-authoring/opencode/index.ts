@@ -11,7 +11,7 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 /** The part of OpenCode's plugin context this plugin uses. */
 type Context = {
-  skill: { transform(fn: (editor: { get(id: string): unknown; add(skill: unknown): void }) => void): Promise<unknown> };
+  skill: { transform: (fn: (editor: { get: (id: string) => unknown; add(skill: unknown): void }) => void) => Promise<unknown> };
 };
 
 export default {

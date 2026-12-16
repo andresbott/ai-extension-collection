@@ -65,27 +65,27 @@ type FormState = { status: "pending" } | { status: "answered"; answer: Record<st
 /** The parts of OpenCode's plugin context this plugin uses. */
 type Context = {
   session: {
-    get(input: { sessionID: string }): Promise<{ model?: ModelRef; location: { directory: string } }>;
-    prompt(input: Prompt & { sessionID: string; delivery?: Delivery }): Promise<unknown>;
-    synthetic(input: { sessionID: string; text: string; description?: string; resume?: boolean }): Promise<unknown>;
-    create(input: { agent: string; title: string; location: { directory: string }; model?: ModelRef }): Promise<{ id: string }>;
-    remove(input: { sessionID: string }): Promise<unknown>;
-    wait(input: { sessionID: string }): Promise<unknown>;
-    interrupt(input: { sessionID: string }): Promise<unknown>;
+    get: (input: { sessionID: string }) => Promise<{ model?: ModelRef; location: { directory: string } }>;
+    prompt: (input: Prompt & { sessionID: string; delivery?: Delivery }) => Promise<unknown>;
+    synthetic: (input: { sessionID: string; text: string; description?: string; resume?: boolean }) => Promise<unknown>;
+    create: (input: { agent: string; title: string; location: { directory: string }; model?: ModelRef }) => Promise<{ id: string }>;
+    remove: (input: { sessionID: string }) => Promise<unknown>;
+    wait: (input: { sessionID: string }) => Promise<unknown>;
+    interrupt: (input: { sessionID: string }) => Promise<unknown>;
     form: {
-      create(input: { sessionID: string; title: string; fields: readonly [FormField, ...FormField[]] }): Promise<{ id: string }>;
-      get(input: { sessionID: string; formID: string }): Promise<{ state: FormState }>;
+      create: (input: { sessionID: string; title: string; fields: readonly [FormField, ...FormField[]] }) => Promise<{ id: string }>;
+      get: (input: { sessionID: string; formID: string }) => Promise<{ state: FormState }>;
     };
   };
-  experimental: { generate: { text(input: { prompt: string; model?: ModelRef }): Promise<{ text: string }> } };
-  model: { list(): Promise<{ data: ModelRef[] }> };
+  experimental: { generate: { text: (input: { prompt: string; model?: ModelRef }) => Promise<{ text: string }> } };
+  model: { list: () => Promise<{ data: ModelRef[] }> };
   command: {
-    transform(
-      fn: (editor: { add(command: { name: string; description?: string; execute(input: Invocation): Promise<void> }): void }) => void,
-    ): Promise<unknown>;
+    transform: (
+      fn: (editor: { add: (command: { name: string; description?: string; execute: (input: Invocation) => Promise<void> }) => void }) => void,
+    ) => Promise<unknown>;
   };
-  skill: { transform(fn: (editor: { get(id: string): unknown; add(skill: unknown): void }) => void): Promise<unknown> };
-  agent: { transform(fn: (editor: AgentEditor) => void): Promise<unknown> };
+  skill: { transform: (fn: (editor: { get: (id: string) => unknown; add(skill: unknown): void }) => void) => Promise<unknown> };
+  agent: { transform: (fn: (editor: AgentEditor) => void) => Promise<unknown> };
 };
 
 export default {

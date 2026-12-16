@@ -11,7 +11,7 @@ import { type AgentEditor, addAgents, loadAgents } from "./agents.ts";
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 /** The part of OpenCode's plugin context this plugin uses. */
-type Context = { agent: { transform(fn: (editor: AgentEditor) => void): Promise<unknown> } };
+type Context = { agent: { transform: (fn: (editor: AgentEditor) => void) => Promise<unknown> } };
 
 export default {
   id: "ai-extension-collection.architects",

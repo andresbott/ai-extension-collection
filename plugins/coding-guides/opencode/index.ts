@@ -147,32 +147,32 @@ type Delivery = "steer" | "queue";
 
 /** The parts of OpenCode's plugin context this plugin uses. */
 type Context = {
-  tool: { hook(name: "execute.before", fn: (event: { tool: string; input: unknown }) => Promise<void>): Promise<unknown> };
+  tool: { hook: (name: "execute.before", fn: (event: { tool: string; input: unknown }) => Promise<void>) => Promise<unknown> };
   session: {
-    hook(name: "prompt", fn: (event: { sessionID: string; metadata?: Record<string, unknown> }) => void): Promise<unknown>;
-    hook(
-      name: "context",
-      fn: (event: {
-        sessionID: string;
-        agent: string;
-        system: { type: "text"; text: string }[];
-        messages: Message[];
-      }) => Promise<void>,
-    ): Promise<unknown>;
-    get(input: { sessionID: string }): Promise<{ parentID?: string }>;
-    prompt(input: Prompt & { sessionID: string; delivery: Delivery }): Promise<unknown>;
+    hook: ((name: "prompt", fn: (event: { sessionID: string; metadata?: Record<string, unknown> }) => void) => Promise<unknown>) &
+      ((
+        name: "context",
+        fn: (event: {
+          sessionID: string;
+          agent: string;
+          system: { type: "text"; text: string }[];
+          messages: Message[];
+        }) => Promise<void>,
+      ) => Promise<unknown>);
+    get: (input: { sessionID: string }) => Promise<{ parentID?: string }>;
+    prompt: (input: Prompt & { sessionID: string; delivery: Delivery }) => Promise<unknown>;
   };
-  skill: { transform(fn: (editor: { get(id: string): unknown; add(skill: unknown): void }) => void): Promise<unknown> };
+  skill: { transform: (fn: (editor: { get: (id: string) => unknown; add(skill: unknown): void }) => void) => Promise<unknown> };
   command: {
-    transform(
+    transform: (
       fn: (editor: {
-        add(command: {
+        add: (command: {
           name: string;
           description?: string;
-          execute(input: { sessionID: string; prompt: Prompt; delivery: Delivery }): Promise<void>;
-        }): void;
+          execute: (input: { sessionID: string; prompt: Prompt; delivery: Delivery }) => Promise<void>;
+        }) => void;
       }) => void,
-    ): Promise<unknown>;
+    ) => Promise<unknown>;
   };
 };
 

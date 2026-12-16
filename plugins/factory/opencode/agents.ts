@@ -17,8 +17,8 @@ export type AgentFile = {
 
 /** The parts of OpenCode's agent editor this file uses. */
 export type AgentEditor = {
-  get(id: string): unknown;
-  update(
+  get: (id: string) => unknown;
+  update: (
     id: string,
     fn: (agent: {
       name: string;
@@ -28,7 +28,7 @@ export type AgentEditor = {
       hidden: boolean;
       permissions: { action: string; resource: string; effect: string }[];
     }) => void,
-  ): void;
+  ) => void;
 };
 
 /** Claude tools → the OpenCode permission action that covers them. */

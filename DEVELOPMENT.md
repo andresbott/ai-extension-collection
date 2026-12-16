@@ -115,7 +115,7 @@ adapter reaches the plugin's own files, but never `libs/` or another plugin:
   adapter, it stays thin and binds the shared core (`context/`, `hooks/`,
   `skills/`) to OpenCode's V2 plugin API. It default-exports
   `{ id: "ai-extension-collection.<plugin-name>", setup }` and declares the
-  small context types it uses, so it has no dependencies. The export ends with
+  small context types it uses, so it has no runtime dependencies. The export ends with
   `satisfies Plugin.Plugin`, from `import type { Plugin } from
   "@opencode/plugin"`: the root devDependency gives `npm run typecheck` the real
   API, and the type-only import is erased at load time.
