@@ -65,6 +65,8 @@ test("01-code-block passes only a message that is one fenced block", () => {
       "Here is the rewrite:\n\n```\nThursday afternoon works.\n```\n\nWant a shorter version?",
       "Here is the rewrite:\n\n```\nThursday afternoon works.\n```",
       "```\nThursday afternoon works.\n```\n\nWant a shorter version?",
+      "```\na\n```\n\nOr shorter:\n```\nb\n```",
+      "````\na\n````\n\nOr shorter:\n````\nb\n````",
       "Thursday afternoon works.",
     ],
   );

@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: '^\s*`{3,}[^\n]*\n[\s\S]*\n`{3,}\s*$'
+pattern: '^\s*(`{3,})[^\n]*\n(?:(?!\1)[^\n]*\n)*\1\s*$'
 match: contains
 weight: 1
 ---
