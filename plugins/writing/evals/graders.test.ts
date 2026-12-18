@@ -92,3 +92,23 @@ test("03-no-filler fails on filler words in any form and on a Certainly opening"
     ],
   );
 });
+
+test("human-reply-ask shares the text graders and has no code-block grader", () => {
+  const dir = join(EVALS, "human-reply-ask");
+  const prompt = readFileSync(join(dir, "prompt.md"), "utf8");
+  assert.match(prompt, /^tags: \[human\]$/m);
+  assert.match(prompt, /^\/writing:human reply to this /m);
+  assert.deepEqual(readdirSync(join(dir, "graders")).sort(), [
+    "02-no-em-dash.md",
+    "03-no-filler.md",
+    "04-expected-output.md",
+  ]);
+  for (const shared of ["02-no-em-dash.md", "03-no-filler.md"]) {
+    assert.equal(
+      readFileSync(join(dir, "graders", shared), "utf8"),
+      readFileSync(join(EVALS, "human-reply", "graders", shared), "utf8"),
+      `${shared} differs from the shared copy`,
+    );
+  }
+  assert.match(readFileSync(join(dir, "graders", "04-expected-output.md"), "utf8"), /^type: llm$/m);
+});
