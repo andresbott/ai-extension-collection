@@ -117,7 +117,8 @@ Delete or rewrite these patterns in any language. The English phrases are exampl
 - Inflated words such as `leverage`, `robust`, `seamless`, `comprehensive`, `crucial`, `delve`, or `streamline` when a plain word works.
 - Stacked adjectives, motivational language, fake enthusiasm, and sales tone.
 - Forced three-part lists and unnecessary headings.
-- Excessive bold text, parenthetical asides, and em dashes.
+- Excessive bold text and parenthetical asides.
+- No em dashes. Use a comma, a colon, or a new sentence.
 - Repeated caveats. Keep one precise qualification where it matters.
 - Offers to do more work after the requested text.
 - Formal filler that delays the point, even when it appears in Spanish, German, or another language.

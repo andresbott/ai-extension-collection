@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "writing",
   "description": "User-invoked writing skills: /tldr gives a short, plain-language executive summary, /human rewrites or drafts text in Andrés's voice, short and direct, without LLM filler, and /explain walks through how a piece of code works, step by step. Also an OpenCode plugin (opencode/, installed through package.json) that registers the same skills and commands.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "author": {
     "name": "Andres Bott",
     "email": "contact@andresbott.com"
