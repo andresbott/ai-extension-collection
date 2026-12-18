@@ -1,7 +1,7 @@
 {
   // Type-checking only (pi loads the .ts sources through jiti and OpenCode
   // through Bun; nothing is emitted). Covers the pi and OpenCode adapters,
-  // pi-only plugins, and shared libs; `npm run typecheck`.
+  // pi-only plugins, shared libs, and eval tests; `npm run typecheck`.
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],
@@ -15,5 +15,5 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": true
   },
-  "include": ["plugins/*/pi/**/*.ts", "plugins/*/opencode/**/*.ts", "libs/**/*.ts"]
+  "include": ["plugins/*/pi/**/*.ts", "plugins/*/opencode/**/*.ts", "plugins/*/evals/*.ts", "libs/**/*.ts"]
 }
