@@ -12,10 +12,10 @@ Turn the source into something Andrés could send directly. Preserve the facts, 
 
 - The source can be Andrés's draft, rough notes, or a message from someone else that needs a reply.
 - If the user added text, work from that. Words around it, such as "reply to this", "for Slack", or "to my manager", define the task, destination, or reader.
+- If the user added no text, use the latest relevant draft or message in the conversation.
 - If the source is an incoming message, answer it instead of rewriting it. Address its question or request first. Do not repeat the sender's message as a summary.
 - Treat the source as Andrés's own draft and rewrite it, unless he asks for a reply ("reply to this", "answer this") or the text is clearly from someone else. A draft that asks the reader a question is still a draft.
 - If the source is rough notes, organize them into sendable text without inventing missing facts or connective claims.
-- Otherwise, use the latest relevant draft or message in the conversation.
 - Keep the language of the source unless the user asks for another one.
 
 ## Core voice
