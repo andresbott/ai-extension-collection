@@ -192,11 +192,15 @@ and reload plugins after changing an installed plugin:
 
 A plugin can keep eval cases in `plugins/<plugin-name>/evals/<case>/`: a
 `prompt.md` and its `graders/*.md`. `writing` has them for `/human`. Each run
-starts real Claude sessions on your account, so it costs money:
+starts real Claude sessions on your account, so it uses tokens:
 
 ```sh
-claude plugin eval plugins/writing --tag human --runs 1 --ablation none --no-publish
+claude plugin eval plugins/writing --tag human --runs 1 --ablation none --judge-model sonnet --no-publish
 ```
+
+Use `--judge-model sonnet`: the default Haiku judge fails outputs that meet
+their rubric. The judge sees only the output and the rubric, not the prompt, so
+a rubric must state any source fact the output may repeat.
 
 A prompt can start with a plugin command, such as `/writing:human`, to test a
 skill with `disable-model-invocation: true`. Results go to `evals/results/`,

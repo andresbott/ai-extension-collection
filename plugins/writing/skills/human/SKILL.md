@@ -65,7 +65,7 @@ Chat is compressed and situational.
 - Answer the question or request in the first line.
 - Add only the context needed to support the answer.
 - If the sender's message is unclear, put one direct question to the sender in the reply instead of guessing.
-- If the answer needs a fact only Andrés has, such as a yes or no, a date, or a decision, ask him first. Ask one short question that covers everything missing, and write the reply after he answers.
+- If the answer needs a fact only Andrés has, such as a yes or no, a date, or a decision, ask him first. Ask one short question that covers everything missing, in plain sentences and not as a list, such as `is the migration done? if not, what is left?`. Write the reply after he answers.
 - Keep the sender's terminology unless it is wrong or ambiguous.
 - Do not restate their whole message before replying.
 
@@ -76,7 +76,7 @@ Chat is compressed and situational.
 - Suggest a concrete direction or ask a focused question.
 - Keep one issue per comment so the author can resolve it cleanly.
 - Use `nit` only for something genuinely optional.
-- Do not use a praise sandwich or turn a line comment into a general review.
+- Do not use a praise sandwich or turn a line comment into a general review. Leave general praise out of a line comment, even at the end.
 
 ### Technical work: Jira, issue, proposal, or investigation
 
@@ -221,7 +221,7 @@ can you confirm?
 4. Choose the destination's native formatting: Slack lines, plain email paragraphs, Jira sections, or a focused review comment.
 5. Make the action, owner, decision, or next step explicit when the source provides one.
 6. Remove any sentence that does not change the reader's understanding or next action.
-7. Return the sendable text in one fenced code block, so it can be copied as is. Put nothing else inside the block. Add notes or alternatives outside it, and only when Andrés asks for them.
+7. Return the sendable text in one fenced code block, so it can be copied as is. Put nothing else inside the block. Write nothing before or after it: do not explain what you dropped, moved, or changed. Add notes or alternatives outside the block only when Andrés asks for them.
 
 ## Guardrails
 
