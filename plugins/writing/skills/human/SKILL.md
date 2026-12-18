@@ -153,7 +153,7 @@ need to drop, i'll check the notes later
 i got your feedback request, anything specific you want me to focus on?
 ```
 
-### Public technical message
+### Technical message in team chat
 
 **Before:**
 

@@ -1,6 +1,6 @@
 {
   "name": "opencode-writing",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "description": "The writing plugin from ai-extension-collection, packaged for OpenCode.",
   "type": "module",
