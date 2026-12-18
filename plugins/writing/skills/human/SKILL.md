@@ -137,7 +137,9 @@ These examples are fictional. They reproduce the writing patterns without copyin
 
 **After:**
 
-> need to drop, i'll check the notes later
+```text
+need to drop, i'll check the notes later
+```
 
 ### Reply to a request
 
@@ -147,7 +149,9 @@ These examples are fictional. They reproduce the writing patterns without copyin
 
 **After:**
 
-> i got your feedback request, anything specific you want me to focus on?
+```text
+i got your feedback request, anything specific you want me to focus on?
+```
 
 ### Public technical message
 
@@ -157,11 +161,13 @@ These examples are fictional. They reproduce the writing patterns without copyin
 
 **After:**
 
-> 2 scenarios:
-> - the environment was deleted but the config is still there => remove it
-> - the scanner missed the environment => fix the scan
->
-> most likely the first one. we should confirm before changing anything
+```text
+2 scenarios:
+- the environment was deleted but the config is still there => remove it
+- the scanner missed the environment => fix the scan
+
+most likely the first one. we should confirm before changing anything
+```
 
 ### Cross-team request
 
@@ -171,11 +177,13 @@ These examples are fictional. They reproduce the writing patterns without copyin
 
 **After:**
 
-> the changes are merged but not live
->
-> can you have a look?
->
-> [link]
+```text
+the changes are merged but not live
+
+can you have a look?
+
+[link]
+```
 
 ### Review comment
 
@@ -185,9 +193,11 @@ These examples are fictional. They reproduce the writing patterns without copyin
 
 **After:**
 
-> this reports a clean result when the upstream request fails
->
-> can we keep the error state and add a test for this?
+```text
+this reports a clean result when the upstream request fails
+
+can we keep the error state and add a test for this?
+```
 
 ### Uncertain conclusion
 
@@ -197,9 +207,11 @@ These examples are fictional. They reproduce the writing patterns without copyin
 
 **After:**
 
-> this looks like name-based matching, but we have not checked the implementation yet
->
-> can you confirm?
+```text
+this looks like name-based matching, but we have not checked the implementation yet
+
+can you confirm?
+```
 
 ## Rewrite process
 
