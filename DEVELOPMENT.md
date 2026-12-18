@@ -195,7 +195,7 @@ A plugin can keep eval cases in `plugins/<plugin-name>/evals/<case>/`: a
 starts real Claude sessions on your account, so it costs money:
 
 ```sh
-claude plugin eval plugins/writing --tag human --runs 1 --no-publish
+claude plugin eval plugins/writing --tag human --runs 1 --ablation none --no-publish
 ```
 
 A prompt can start with a plugin command, such as `/writing:human`, to test a
