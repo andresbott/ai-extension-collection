@@ -69,3 +69,26 @@ test("01-code-block passes only a message that is one fenced block", () => {
     ],
   );
 });
+
+test("03-no-filler fails on filler words in any form and on a Certainly opening", () => {
+  check(
+    "03-no-filler.md",
+    [
+      "I am certainly not sure the rule is the cause.",
+      "```\nThursday afternoon works. Only staging needs extra attention.\n```",
+    ],
+    [
+      "Certainly! We leveraged the cache",
+      "```\nCertainly, here it is.\n```",
+      "We leverage the cache.",
+      "The rollout went seamlessly.",
+      "We streamlined the deploy.",
+      "We are delving into the logs.",
+      "The fix is robust.",
+      "Crucially, staging is affected.",
+      "With that said, the fix is ready.",
+      "Furthermore, staging is affected.",
+      "It is worth noting that staging is affected.",
+    ],
+  );
+});
