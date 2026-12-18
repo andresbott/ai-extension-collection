@@ -462,7 +462,7 @@ test("a cancelled account form stops without opening a PR", async () => {
 
 test("ships the same skills.ts and agents.ts as the other adapters", () => {
   const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-  assert.equal(read("factory/opencode/skills.ts"), read("coding-guides/opencode/skills.ts"));
+  assert.equal(read("factory/opencode/skills.ts"), read("writing/opencode/skills.ts"));
   assert.equal(read("factory/opencode/agents.ts"), read("architects/opencode/agents.ts"));
 });
 

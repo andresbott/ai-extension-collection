@@ -1,5 +1,5 @@
 // Tests for the coding-guides OpenCode glue: a fake plugin context collects the
-// hooks and transforms, and the real shared scripts decide tool calls.
+// hooks, and the real shared scripts decide tool calls.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 
 import plugin from "./index.ts";
 
-const SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
 // Listed from disk, not from index.ts, so a guide missing from its list fails.
 const CONTEXT = fileURLToPath(new URL("../context/", import.meta.url));
 
@@ -23,66 +22,21 @@ type Callback = (event: any) => any;
 /** A fake OpenCode plugin context; `sessions` maps a session ID to its info. */
 async function load(sessions: Record<string, { parentID?: string }> = {}) {
   const hooks = new Map<string, Callback>();
-  const skills: any[] = [];
-  const commands: any[] = [];
-  const prompts: any[] = [];
   let get = async ({ sessionID }: { sessionID: string }): Promise<{ parentID?: string }> => ({ ...sessions[sessionID] });
   const ctx = {
     tool: { hook: async (name: string, cb: Callback) => void hooks.set(`tool.${name}`, cb) },
     session: {
       hook: async (name: string, cb: Callback) => void hooks.set(`session.${name}`, cb),
       get: (input: { sessionID: string }) => get(input),
-      prompt: async (input: unknown) => void prompts.push(input),
-    },
-    skill: {
-      transform: async (fn: (editor: any) => void) =>
-        fn({ get: (id: string) => skills.find((s) => s.id === id), add: (s: unknown) => void skills.push(s) }),
-    },
-    command: {
-      transform: async (fn: (editor: any) => void) => fn({ add: (c: unknown) => void commands.push(c) }),
     },
   } satisfies Parameters<typeof plugin.setup>[0];
   await plugin.setup(ctx);
   const setGet = (fn: typeof get) => void (get = fn);
-  return { hooks, skills, commands, prompts, setGet };
+  return { hooks, setGet };
 }
 
 test("has a stable plugin id", () => {
   assert.equal(plugin.id, "ai-extension-collection.coding-guides");
-});
-
-test("registers the bundled skills from their SKILL.md files", async () => {
-  const { skills } = await load();
-  const tldr = skills.find((s) => s.id === "tldr");
-  assert.ok(tldr, "tldr is missing");
-  assert.equal(tldr.name, "tldr");
-  assert.match(tldr.description, /^Use when you want a short executive summary/);
-  assert.equal(tldr.path, `${SKILLS}tldr/SKILL.md`);
-  assert.ok(readFileSync(tldr.path, "utf8").endsWith(tldr.content));
-  assert.doesNotMatch(tldr.content, /^---/);
-  assert.ok(skills.some((s) => s.id === "explain"), "explain is missing");
-});
-
-test("keeps the skills user-invoked, as disable-model-invocation says", async () => {
-  const { skills } = await load();
-  for (const skill of skills) assert.equal(skill.autoinvoke, false, `${skill.id} would auto-invoke`);
-});
-
-test("adds /tldr and /explain commands that prompt the session with the skill", async () => {
-  const { commands, prompts } = await load();
-  assert.deepEqual(commands.map((c) => c.name).sort(), ["explain", "tldr"]);
-  const tldr = commands.find((c) => c.name === "tldr");
-  assert.match(tldr.description, /executive summary/);
-  await tldr.execute({ sessionID: "s1", prompt: { text: "the release plan" }, delivery: "queue" });
-  assert.deepEqual(prompts, [
-    { text: "the release plan", skills: [{ id: "tldr" }], sessionID: "s1", delivery: "queue" },
-  ]);
-});
-
-test("a bare /tldr still sends a prompt that names the skill", async () => {
-  const { commands, prompts } = await load();
-  await commands.find((c) => c.name === "tldr").execute({ sessionID: "s1", prompt: { text: "" }, delivery: "queue" });
-  assert.match(prompts[0].text, /tldr/);
 });
 
 /** Runs the execute.before hook; resolves to the thrown reason, or undefined when allowed. */

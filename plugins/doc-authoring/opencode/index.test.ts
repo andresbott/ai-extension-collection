@@ -41,9 +41,9 @@ test("keeps a skill the user already has under the same id", async () => {
   assert.deepEqual(skills, [mine]);
 });
 
-test("ships the same skills.ts as coding-guides", () => {
+test("ships the same skills.ts as writing", () => {
   const read = (plugin: string) => readFileSync(new URL(`../../${plugin}/opencode/skills.ts`, import.meta.url), "utf8");
-  assert.equal(read("doc-authoring"), read("coding-guides"));
+  assert.equal(read("doc-authoring"), read("writing"));
 });
 
 test("package.json makes the plugin directory an OpenCode package at the Claude version", () => {

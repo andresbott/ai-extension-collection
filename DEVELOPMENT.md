@@ -188,6 +188,20 @@ and reload plugins after changing an installed plugin:
 /reload-plugins
 ```
 
+## Run evals
+
+A plugin can keep eval cases in `plugins/<plugin-name>/evals/<case>/`: a
+`prompt.md` and its `graders/*.md`. `writing` has them for `/human`. Each run
+starts real Claude sessions on your account, so it costs money:
+
+```sh
+claude plugin eval plugins/writing --tag human --runs 1 --no-publish
+```
+
+A prompt can start with a plugin command, such as `/writing:human`, to test a
+skill with `disable-model-invocation: true`. Results go to `evals/results/`,
+which git ignores.
+
 ## Version policy
 
 Every commit must increase the version in `.claude-plugin/marketplace.json`.
