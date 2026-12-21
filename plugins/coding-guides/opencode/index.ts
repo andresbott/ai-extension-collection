@@ -1,12 +1,11 @@
-// coding-guides for OpenCode: the same standing guides, hard rules, and skills
-// as the Claude Code hooks, from the same files. The context hook adds the
+// coding-guides for OpenCode: the same standing guides and hard rules as the
+// Claude Code hooks, from the same files. The context hook adds the
 // guides to the system prompt before each model call (Claude: SessionStart and
 // SubagentStart). execute.before runs shell commands and subagent briefs
 // through the shared PreToolUse script and rejects what it blocks (Claude:
 // PreToolUse). After each new prompt, the first model call checks the previous
 // reply with the shared style checker and that turn gets the findings (Claude:
-// Stop and UserPromptSubmit). /tldr and /explain run the skills of the same
-// name, because OpenCode lists skills under @, not /.
+// Stop and UserPromptSubmit).
 //
 // CODING_GUIDES_HOOK_TIMEOUT limits each hook script, in seconds (default 60);
 // a script past the limit is killed and the call goes ahead with no findings.
@@ -19,7 +18,6 @@ import { fileURLToPath } from "node:url";
 
 import type { Plugin } from "@opencode/plugin";
 
-import { loadSkills } from "./skills.ts";
 import { hookTimeoutMs } from "./timeout.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -33,8 +31,6 @@ const SUBAGENT_GUIDES = ["tools-and-git.md", "code-structure.md"];
  * factory's pr-writer, which has its own PR rules (Claude: inject-guides.sh).
  */
 const SKIPPED_AGENTS = ["explore", "compaction", "title", "summary", "pr-writer"];
-/** Skills that also get a slash command. */
-const COMMANDS = ["tldr", "explain"];
 /** OpenCode tool → the Claude Code tool name and input field the shared script reads. */
 const CHECKED_TOOLS: Record<string, { name: string; field: string }> = {
   shell: { name: "Bash", field: "command" },
@@ -162,9 +158,6 @@ function guides(subagent: boolean): string {
   return (subagent ? SUBAGENT_GUIDES : GUIDES).map((name) => readFileSync(join(ROOT, "context", name), "utf8")).join("\n");
 }
 
-type Prompt = { text: string; skills?: readonly { id: string }[] };
-type Delivery = "steer" | "queue";
-
 /** The parts of OpenCode's plugin context this plugin uses. */
 type Context = {
   tool: { hook: (name: "execute.before", fn: (event: { tool: string; input: unknown }) => Promise<void>) => Promise<unknown> };
@@ -180,49 +173,12 @@ type Context = {
         }) => Promise<void>,
       ) => Promise<unknown>);
     get: (input: { sessionID: string }) => Promise<{ parentID?: string }>;
-    prompt: (input: Prompt & { sessionID: string; delivery: Delivery }) => Promise<unknown>;
-  };
-  // `add` stays a method: OpenCode's Skill.Info has branded fields and loadSkills returns plain strings, so a property would need a cast.
-  skill: { transform: (fn: (editor: { get: (id: string) => unknown; add(skill: unknown): void }) => void) => Promise<unknown> };
-  command: {
-    transform: (
-      fn: (editor: {
-        add: (command: {
-          name: string;
-          description?: string;
-          execute: (input: { sessionID: string; prompt: Prompt; delivery: Delivery }) => Promise<void>;
-        }) => void;
-      }) => void,
-    ) => Promise<unknown>;
   };
 };
 
 export default {
   id: "ai-extension-collection.coding-guides",
   async setup(ctx: Context) {
-    const skills = loadSkills(join(ROOT, "skills"));
-    await ctx.skill.transform((editor) => {
-      for (const skill of skills) if (!editor.get(skill.id)) editor.add(skill);
-    });
-
-    await ctx.command.transform((editor) => {
-      for (const skill of skills.filter((s) => COMMANDS.includes(s.id))) {
-        editor.add({
-          name: skill.id,
-          description: skill.description,
-          async execute({ sessionID, prompt, delivery }) {
-            await ctx.session.prompt({
-              ...prompt,
-              text: prompt.text.trim() === "" ? `Run the ${skill.id} skill.` : prompt.text,
-              skills: [...(prompt.skills ?? []), { id: skill.id }],
-              sessionID,
-              delivery,
-            });
-          },
-        });
-      }
-    });
-
     // A session's parent never changes, so look it up once. A failed lookup
     // counts as a main session for this call and is retried on the next one:
     // a throwing hook would fail the whole session.

@@ -6,7 +6,7 @@
     "email": "contact@andresbott.com"
   },
   "description": "Claude Code extensions marketplace",
-  "version": "0.41.32",
+  "version": "0.42.12",
   "plugins": [
     {
       "name": "architects",
@@ -16,7 +16,7 @@
     {
       "name": "coding-guides",
       "source": "./plugins/coding-guides",
-      "description": "Injects standing coding conventions into sessions and subagents (Claude Code hooks; Copilot CLI always-on rules and subagent prompts; an OpenCode plugin), enforces selected rules (one-line commits, plain-English replies and subagent briefs), and adds /tldr for short, plain-language summaries and /explain for a numbered walk-through of how code works."
+      "description": "Injects standing coding conventions into sessions and subagents (Claude Code hooks; Copilot CLI always-on rules and subagent prompts; an OpenCode plugin), enforces selected rules (one-line commits, plain-English replies and subagent briefs)."
     },
     {
       "name": "doc-authoring",
@@ -32,6 +32,11 @@
       "name": "go-idioms",
       "source": "./plugins/go-idioms",
       "description": "Go best-practice skills covering Effective Go and idiomatic patterns; also an OpenCode plugin."
+    },
+    {
+      "name": "writing",
+      "source": "./plugins/writing",
+      "description": "Writing commands. /tldr sums things up in a few plain-language bullet points, /human rewrites or drafts text in Andrés's voice, short and direct, without LLM filler, and /explain gives a numbered walk-through of how code works. Also an OpenCode plugin."
     }
   ]
 }
